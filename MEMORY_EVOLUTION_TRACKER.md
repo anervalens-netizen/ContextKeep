@@ -5,6 +5,16 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## 2026-11-29 pure differential source candidate
+
+The [domain adapter](scripts/differential/README.md) adds 30 synthetic
+selection/presentation cases and 14 failure/invariant regression tests over
+existing source. This is a bounded regression slice for ME-10/ME-11/ME-12
+and ME-47; it introduces no retrieval or runtime mechanism. Programme item
+status, held-out quality and installed-release qualification remain unchanged.
+Source review, exact-commit verification and private operational receipts stay
+separate from fixture success.
+
 ## 2026-11-27 Codex continuity source candidate
 
 The [continuity plan](docs/plans/2026-11-27-codex-continuity.md) reuses the existing

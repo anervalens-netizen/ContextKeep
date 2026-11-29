@@ -58,6 +58,13 @@ evidence identity and split boundaries before an operator freezes a real corpus.
 Its tests contain synthetic data only. It does not certify retrieval quality or
 replace independent ground-truth review.
 
+## Pure differential regression checks
+
+The [domain adapter](scripts/differential/README.md) compares exact source
+revisions on synthetic selection, context-budget and provenance fixtures. It
+reuses the shared comparator with a pinned baseline controller. It does not
+measure retrieval quality or change programme acceptance status.
+
 ## Current-state dossier and task continuity
 
 Read [Operational dossier](docs/OPERATIONAL_DOSSIER.md) for outcome-first project/task
