@@ -90,3 +90,22 @@ Schema-19 backup verification requires both execution-evidence tables, their
 required columns (including the captured proof fingerprint), and the associated
 lookup indexes. SQLite integrity alone cannot certify a copy missing these
 objects. Historical schema copies remain validated against their own version.
+
+## Incomplete provider extraction
+
+The OpenAI extraction adapter refuses an explicitly unfinished or failed
+Responses envelope even if its output text is already valid JSON. A present
+response or output-item status must be `completed`; non-null `error` or
+`incomplete_details` also prevents extraction. The failure is HTTP 409 with
+`openai_incomplete_output` and a generic message that excludes provider error
+text, output contents and response identifiers. It produces no candidates and
+adds no automatic retry.
+
+Legacy compatible envelopes that omit status metadata retain their existing
+behavior. Completed output still follows excerpt-identity validation and the
+existing `owner_declaration` to `agent_report` clamp. Valid JSON, process
+completion, proposal creation and accepted knowledge remain separate evidence.
+This guard changes no provider selection, model, storage or authority policy.
+
+See the official [Responses status contract](https://developers.openai.com/api/reference/resources/responses/methods/retrieve)
+and the synthetic `openai-completion.test.ts` regression suite.

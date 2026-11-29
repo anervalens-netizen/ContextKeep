@@ -298,6 +298,32 @@ export const openaiAdapter: ExtractionAdapter = {
       abortGuard.dispose();
     }
 
+    // Parseable JSON alone is not proof that generation completed. A provider
+    // can return a syntactically complete prefix with explicit incomplete or
+    // failed status. Keep older status-less compatible envelopes supported,
+    // but never ignore an explicit status, error or incompleteness signal.
+    const envelope = body && typeof body === "object" && !Array.isArray(body)
+      ? body as Record<string, unknown>
+      : null;
+    if (!envelope) {
+      throw new ApiError(409, "openai_malformed_output", "OpenAI returned a malformed response envelope.");
+    }
+    const unfinishedItem = Array.isArray(envelope.output) && envelope.output.some(item =>
+      item && typeof item === "object" && Object.hasOwn(item, "status") &&
+      (item as Record<string, unknown>).status !== "completed",
+    );
+    if (
+      (Object.hasOwn(envelope, "status") && envelope.status !== "completed") ||
+      envelope.error != null || envelope.incomplete_details != null || unfinishedItem
+    ) {
+      // Deliberately omit provider error text, response IDs and output content.
+      throw new ApiError(
+        409,
+        "openai_incomplete_output",
+        "OpenAI response did not complete successfully; no extraction was produced.",
+      );
+    }
+
     // Capture actual usage FIRST so it's available even if candidate parsing fails.
     const usageObj = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } })
       ?.usage;
