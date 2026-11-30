@@ -79,7 +79,9 @@ from the exact candidate Git commit, never from the mutable worktree after tests
 Every control file and the corpus must match that candidate's blobs. A partial
 baseline controller fails even at the introduction base. Every later missing
 base controller fails. The report records both Git commits, implementation blob
-identities, and the control commit and blobs.
+identities, and the control commit and blobs. Error reports use only the CI entry
+point and the standard library, so a rejected controller cannot execute through
+the report writer.
 Intentional behavior changes require an independently reviewed contract update;
 there is no automatic difference acceptance.
 

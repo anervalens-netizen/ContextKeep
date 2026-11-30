@@ -256,6 +256,22 @@ class ContextDifferentialTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete baseline controller"):
                 self.ci.run(repository, baseline, candidate)
 
+    def test_cli_rejected_controller_cannot_execute_through_error_report_writer(self):
+        repository, control, _, candidate = self.bootstrap_repository()
+        marker = self.root / "unverified-controller-executed"
+        with (control / "run.py").open("a") as out:
+            out.write("\nfrom pathlib import Path\nPath(" + repr(str(marker)) +
+                      ").touch()\nraise SystemExit(0)\n")
+        output = self.root / "rejected-controller.json"
+        result = subprocess.run([sys.executable, "-I", "-B", str(control / "ci.py"),
+            "--repository", str(repository), "--baseline", candidate,
+            "--candidate", candidate, "--output", str(output)],
+            capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertEqual(json.loads(output.read_text())["status"], "error")
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+
 
 if __name__ == "__main__":
     unittest.main()
