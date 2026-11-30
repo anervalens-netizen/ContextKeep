@@ -8,7 +8,7 @@ Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDAT
 ## 2026-11-29 pure differential source candidate
 
 The [domain adapter](scripts/differential/README.md) adds 30 synthetic
-selection/presentation cases and 19 failure/invariant regression tests over
+selection/presentation cases and 21 failure/invariant regression tests over
 existing source. This is a bounded regression slice for ME-10/ME-11/ME-12
 and ME-47; it introduces no retrieval or runtime mechanism. Programme item
 status, held-out quality and installed-release qualification remain unchanged.

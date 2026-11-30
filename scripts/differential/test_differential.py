@@ -153,6 +153,44 @@ class ContextDifferentialTests(unittest.TestCase):
         self.assertEqual(json.loads(output.read_text())["status"], "pass")
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
 
+    def direct_report_fixture(self):
+        control = self.root / "direct-controller"
+        shutil.copytree(HERE, control, ignore=shutil.ignore_patterns("__pycache__"))
+        output = self.root / "direct-report.json"
+        output.write_text('{"status":"pass","staleSentinel":true}')
+        return control, output
+
+    def run_direct_report(self, control, output):
+        return subprocess.run([sys.executable, "-I", "-B", str(control / "run.py"),
+            "--baseline", str(self.baseline), "--candidate", str(self.candidate),
+            "--output", str(output)], capture_output=True, timeout=20)
+
+    def test_direct_cli_rejected_manifest_overwrites_stale_pass(self):
+        control, output = self.direct_report_fixture()
+        (control / "vendor/manifest.json").write_text("{")
+        result = self.run_direct_report(control, output)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        report = json.loads(output.read_text())
+        self.assertEqual(report["status"], "error")
+        self.assertNotIn("staleSentinel", report)
+        self.assertEqual(report["errors"],
+            [{"stage": "controller", "code": "controller_or_source_invalid"}])
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+
+    def test_direct_cli_rejected_vendor_cannot_run_during_error_report(self):
+        control, output = self.direct_report_fixture()
+        marker = self.root / "unverified-vendor-executed"
+        (control / "vendor/review-differential.py").write_text(
+            "from pathlib import Path\nPath(" + repr(str(marker)) +
+            ").touch()\nraise SystemExit(0)\n")
+        result = self.run_direct_report(control, output)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(marker.exists())
+        report = json.loads(output.read_text())
+        self.assertEqual(report["status"], "error")
+        self.assertNotIn("staleSentinel", report)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+
     def git(self, root, *args):
         return subprocess.run(["git", "-C", str(root), *args], check=True,
                               capture_output=True, text=True).stdout.strip()

@@ -44,7 +44,9 @@ denied import, missing/duplicate output case or invalid corpus is an error.
 
 Reports contain fingerprints, source/corpus/controller hashes and Node version,
 not input/output payloads. The output writer is atomic and creates mode 0600
-files. Preserve reports privately when they contain operational source identity.
+files. Error reports use only the local standard-library writer, so a refused
+manifest or runner replaces an older success report without loading that runner.
+Preserve reports privately when they contain operational source identity.
 
 ## Execution boundary
 
