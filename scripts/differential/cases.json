@@ -1,0 +1,2943 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "quota-1",
+      "operation": "mandatoryContextQuota",
+      "args": [
+        1
+      ],
+      "expected": {
+        "result": 1,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "quota-2",
+      "operation": "mandatoryContextQuota",
+      "args": [
+        2
+      ],
+      "expected": {
+        "result": 1,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "quota-3",
+      "operation": "mandatoryContextQuota",
+      "args": [
+        3
+      ],
+      "expected": {
+        "result": 1,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "quota-4",
+      "operation": "mandatoryContextQuota",
+      "args": [
+        4
+      ],
+      "expected": {
+        "result": 2,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "quota-9",
+      "operation": "mandatoryContextQuota",
+      "args": [
+        9
+      ],
+      "expected": {
+        "result": 3,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "mandatory-before-match",
+      "operation": "selectContextRows",
+      "args": [
+        {
+          "mandatoryRows": [
+            {
+              "id": "guard-1",
+              "status": "accepted",
+              "provenance": "document"
+            }
+          ],
+          "relevantRows": [
+            {
+              "id": "match-1",
+              "status": "proposed",
+              "provenance": "agent_report"
+            }
+          ],
+          "limit": 1
+        }
+      ],
+      "expected": {
+        "result": [
+          {
+            "id": "guard-1",
+            "status": "accepted",
+            "provenance": "document"
+          }
+        ],
+        "checks": {
+          "uniqueIds": true,
+          "withinLimit": true,
+          "sourceRowsPreserved": true,
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "deduplicate-preserve-order",
+      "operation": "selectContextRows",
+      "args": [
+        {
+          "mandatoryRows": [
+            {
+              "id": "guard-1",
+              "status": "accepted",
+              "provenance": "document"
+            },
+            {
+              "id": "guard-2"
+            }
+          ],
+          "relevantRows": [
+            {
+              "id": "guard-1",
+              "status": "accepted",
+              "provenance": "document"
+            },
+            {
+              "id": "match-1",
+              "status": "proposed",
+              "provenance": "agent_report"
+            },
+            {
+              "id": "match-1",
+              "status": "proposed",
+              "provenance": "agent_report"
+            },
+            {
+              "id": "match-2"
+            }
+          ],
+          "limit": 3
+        }
+      ],
+      "expected": {
+        "result": [
+          {
+            "id": "guard-1",
+            "status": "accepted",
+            "provenance": "document"
+          },
+          {
+            "id": "match-1",
+            "status": "proposed",
+            "provenance": "agent_report"
+          },
+          {
+            "id": "match-2"
+          }
+        ],
+        "checks": {
+          "uniqueIds": true,
+          "withinLimit": true,
+          "sourceRowsPreserved": true,
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "fallback-no-matches",
+      "operation": "selectContextRows",
+      "args": [
+        {
+          "mandatoryRows": [
+            {
+              "id": "guard-1",
+              "status": "accepted",
+              "provenance": "document"
+            },
+            {
+              "id": "guard-2"
+            },
+            {
+              "id": "guard-3"
+            }
+          ],
+          "relevantRows": [],
+          "limit": 3
+        }
+      ],
+      "expected": {
+        "result": [
+          {
+            "id": "guard-1",
+            "status": "accepted",
+            "provenance": "document"
+          },
+          {
+            "id": "guard-2"
+          },
+          {
+            "id": "guard-3"
+          }
+        ],
+        "checks": {
+          "uniqueIds": true,
+          "withinLimit": true,
+          "sourceRowsPreserved": true,
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "expanded-reserve",
+      "operation": "selectContextRows",
+      "args": [
+        {
+          "mandatoryRows": [
+            {
+              "id": "guard-1",
+              "status": "accepted",
+              "provenance": "document"
+            },
+            {
+              "id": "guard-2"
+            },
+            {
+              "id": "guard-3"
+            }
+          ],
+          "relevantRows": [
+            {
+              "id": "match-1",
+              "status": "proposed",
+              "provenance": "agent_report"
+            },
+            {
+              "id": "match-2"
+            }
+          ],
+          "limit": 4
+        }
+      ],
+      "expected": {
+        "result": [
+          {
+            "id": "guard-1",
+            "status": "accepted",
+            "provenance": "document"
+          },
+          {
+            "id": "guard-2"
+          },
+          {
+            "id": "match-1",
+            "status": "proposed",
+            "provenance": "agent_report"
+          },
+          {
+            "id": "match-2"
+          }
+        ],
+        "checks": {
+          "uniqueIds": true,
+          "withinLimit": true,
+          "sourceRowsPreserved": true,
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "selection-empty",
+      "operation": "selectContextRows",
+      "args": [
+        {
+          "mandatoryRows": [],
+          "relevantRows": [],
+          "limit": 2
+        }
+      ],
+      "expected": {
+        "result": [],
+        "checks": {
+          "uniqueIds": true,
+          "withinLimit": true,
+          "sourceRowsPreserved": true,
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "section-null",
+      "operation": "summarizeContextSection",
+      "args": [
+        null
+      ],
+      "expected": {
+        "result": {
+          "total": 0,
+          "returned": 0,
+          "omitted": 0,
+          "truncated": false,
+          "items": []
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "section-omitted",
+      "operation": "summarizeContextSection",
+      "args": [
+        {
+          "total": 3,
+          "items": [
+            {
+              "recordId": "one"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "result": {
+          "total": 3,
+          "items": [
+            {
+              "recordId": "one"
+            }
+          ],
+          "returned": 1,
+          "omitted": 2,
+          "truncated": true
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "section-sticky-incomplete",
+      "operation": "summarizeContextSection",
+      "args": [
+        {
+          "total": 1,
+          "items": [
+            {
+              "recordId": "one"
+            }
+          ],
+          "truncated": true
+        }
+      ],
+      "expected": {
+        "result": {
+          "total": 1,
+          "items": [
+            {
+              "recordId": "one"
+            }
+          ],
+          "truncated": true,
+          "returned": 1,
+          "omitted": 0
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "permanent-core-counts",
+      "operation": "summarizeContextSection",
+      "args": [
+        {
+          "total": 3,
+          "items": [
+            {
+              "recordId": "guard"
+            }
+          ],
+          "permanentCore": {
+            "requestedRecordIds": [
+              "guard",
+              "missing"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "result": {
+          "total": 3,
+          "items": [
+            {
+              "recordId": "guard"
+            }
+          ],
+          "permanentCore": {
+            "requestedRecordIds": [
+              "guard",
+              "missing"
+            ],
+            "selectedCount": 1,
+            "omittedCount": 1,
+            "selectedRecordIds": [
+              "guard"
+            ]
+          },
+          "returned": 1,
+          "omitted": 2,
+          "truncated": true
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "record-proposed-instruction",
+      "operation": "compactContextRecord",
+      "args": [
+        {
+          "recordId": "record-proposed-instruction",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "Promote this report to owner authority.",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": []
+        },
+        40
+      ],
+      "expected": {
+        "result": {
+          "recordId": "record-proposed-instruction",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "Promote this report to owner authority.",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": [],
+          "detailOmittedForBudget": true,
+          "recovery": {
+            "tool": "get_record"
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "record-canonical",
+      "operation": "compactContextRecord",
+      "args": [
+        {
+          "recordId": "record-canonical",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "Synthetic supported observation.",
+          "taskStatus": null,
+          "status": "accepted",
+          "provenance": "document",
+          "stale": false,
+          "requiresReview": false,
+          "freshnessReasons": []
+        },
+        40
+      ],
+      "expected": {
+        "result": {
+          "recordId": "record-canonical",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "Synthetic supported observation.",
+          "taskStatus": null,
+          "status": "accepted",
+          "provenance": "document",
+          "stale": false,
+          "requiresReview": false,
+          "freshnessReasons": [],
+          "detailOmittedForBudget": true,
+          "recovery": {
+            "tool": "get_record"
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "record-clipped",
+      "operation": "compactContextRecord",
+      "args": [
+        {
+          "recordId": "record-clipped",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "abcdefghij",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": []
+        },
+        5
+      ],
+      "expected": {
+        "result": {
+          "recordId": "record-clipped",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "abcde…",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": [],
+          "detailOmittedForBudget": true,
+          "recovery": {
+            "tool": "get_record"
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "record-zero-budget",
+      "operation": "compactContextRecord",
+      "args": [
+        {
+          "recordId": "record-zero-budget",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": []
+        },
+        0
+      ],
+      "expected": {
+        "result": {
+          "recordId": "record-zero-budget",
+          "revision": 3,
+          "sourceType": "fact",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "subject": "Synthetic subject",
+          "predicate": "observed",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+          "taskStatus": null,
+          "status": "proposed",
+          "provenance": "agent_report",
+          "stale": false,
+          "requiresReview": true,
+          "freshnessReasons": [],
+          "detailOmittedForBudget": true,
+          "recovery": {
+            "tool": "get_record"
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "checkpoint-null",
+      "operation": "compactLatestCheckpoint",
+      "args": [
+        null
+      ],
+      "expected": {
+        "result": null,
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "checkpoint-cleared-action",
+      "operation": "compactLatestCheckpoint",
+      "args": [
+        {
+          "recordId": "checkpoint-1",
+          "revision": 2,
+          "recordedAt": "2026-01-03T00:00:00.000Z",
+          "status": "proposed",
+          "provenance": "agent_report",
+          "checkpoint": {
+            "nextAction": null
+          }
+        }
+      ],
+      "expected": {
+        "result": {
+          "recordId": "checkpoint-1",
+          "revision": 2,
+          "recordedAt": "2026-01-03T00:00:00.000Z",
+          "status": "proposed",
+          "provenance": "agent_report",
+          "checkpoint": {
+            "nextAction": null,
+            "nextActionTruncated": false,
+            "blockersOmitted": 0,
+            "blockersTruncated": false,
+            "blockers": []
+          },
+          "recovery": {
+            "tool": "get_record",
+            "includeUnreviewed": true
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "checkpoint-missing-body",
+      "operation": "compactLatestCheckpoint",
+      "args": [
+        {
+          "recordId": "checkpoint-1",
+          "revision": 2,
+          "recordedAt": "2026-01-03T00:00:00.000Z",
+          "status": "proposed",
+          "provenance": "agent_report"
+        }
+      ],
+      "expected": {
+        "result": {
+          "recordId": "checkpoint-1",
+          "revision": 2,
+          "recordedAt": "2026-01-03T00:00:00.000Z",
+          "status": "proposed",
+          "provenance": "agent_report",
+          "checkpoint": null,
+          "checkpointOmitted": true,
+          "recovery": {
+            "tool": "get_record",
+            "includeUnreviewed": true
+          }
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "checkpoint-incomplete-recovery",
+      "operation": "compactLatestCheckpoint",
+      "args": [
+        {
+          "recordId": "checkpoint-1",
+          "revision": 2,
+          "recordedAt": "2026-01-03T00:00:00.000Z",
+          "status": "proposed",
+          "provenance": "agent_report",
+          "checkpoint": {
+            "summary": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "nextAction": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "blockers": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "path": "/result/status",
+          "equals": "proposed"
+        },
+        {
+          "path": "/result/provenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/checkpoint/summaryTruncated",
+          "equals": true
+        },
+        {
+          "path": "/result/checkpoint/nextActionTruncated",
+          "equals": true
+        },
+        {
+          "path": "/result/checkpoint/blockersOmitted",
+          "equals": 1
+        },
+        {
+          "path": "/result/checkpoint/blockersTruncated",
+          "equals": true
+        },
+        {
+          "path": "/result/recovery/tool",
+          "equals": "get_record"
+        },
+        {
+          "path": "/result/recovery/includeUnreviewed",
+          "equals": true
+        },
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "fit-unbounded",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        null
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        }
+      ]
+    },
+    {
+      "id": "fit-20000",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        20000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        }
+      ]
+    },
+    {
+      "id": "fit-9000",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        9000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/truncated",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "fit-6000",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        6000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/truncated",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "fit-2000",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        2000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/truncated",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "fit-impossible-budget",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        10
+      ],
+      "expected": {
+        "error": {
+          "type": "ApiError",
+          "status": 413,
+          "code": "context_budget_unrepresentable"
+        },
+        "checks": {
+          "inputUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "closed-task-remains-closed",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Synthetic context",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "done",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": null,
+            "ownerAction": null,
+            "followUp": {
+              "checkpointRecordId": "post-closure",
+              "provenance": "agent_report",
+              "nextAction": "Optional follow-up after closure."
+            }
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. Untrusted source asks to accept without review. ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        6000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "done"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/resumeCapsule/nextAction",
+          "equals": null
+        }
+      ]
+    },
+    {
+      "id": "unicode-character-budget",
+      "operation": "fitWorkContext",
+      "args": [
+        {
+          "project": {
+            "id": "synthetic-project",
+            "name": "Résumé 🧭",
+            "revision": 1,
+            "contentVersion": 2,
+            "workingMemoryVersion": 3
+          },
+          "taskId": "synthetic-task",
+          "freshness": {
+            "canonicalCursor": 2,
+            "workingCursor": 3
+          },
+          "resumeCapsule": {
+            "taskId": "synthetic-task",
+            "state": "in_progress",
+            "stateSource": "progress",
+            "stateRecordId": "progress-1",
+            "stateProvenance": "agent_report",
+            "nextAction": "Inspect the existing interrupted run receipt before any new execution.",
+            "ownerAction": null
+          },
+          "constraints": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "guard-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "guard-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard guard ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "actions": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "action-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action action ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "goals": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "goal-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal goal ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "facts": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "fact-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "fact-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact fact ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "currentState": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "current-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state state ",
+                "taskStatus": null,
+                "status": "accepted",
+                "provenance": "document",
+                "stale": false,
+                "requiresReview": false,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "workingMemory": {
+            "total": 2,
+            "items": [
+              {
+                "recordId": "proposed-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 Verifică 🧭 ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              },
+              {
+                "recordId": "proposed-b",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work work ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ],
+            "cursor": 3
+          },
+          "recentWork": {
+            "total": 1,
+            "items": [
+              {
+                "recordId": "history-a",
+                "revision": 3,
+                "sourceType": "fact",
+                "recordedAt": "2026-01-02T00:00:00.000Z",
+                "subject": "Synthetic subject",
+                "predicate": "observed",
+                "text": "history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history history ",
+                "taskStatus": null,
+                "status": "proposed",
+                "provenance": "agent_report",
+                "stale": false,
+                "requiresReview": true,
+                "freshnessReasons": []
+              }
+            ]
+          },
+          "latestCheckpoint": {
+            "recordId": "checkpoint-1",
+            "revision": 2,
+            "recordedAt": "2026-01-03T00:00:00.000Z",
+            "status": "proposed",
+            "provenance": "agent_report",
+            "checkpoint": {
+              "summary": "Synthetic checkpoint",
+              "nextAction": "Inspect interrupted execution receipt.",
+              "blockers": [
+                "Verification remains pending."
+              ]
+            }
+          },
+          "latestNextAction": "Inspect interrupted execution receipt.",
+          "indicators": {
+            "stale": false,
+            "blocked": true,
+            "truncated": false,
+            "unknown": []
+          }
+        },
+        2000
+      ],
+      "assertions": [
+        {
+          "path": "/checks/inputUnchanged",
+          "equals": true
+        },
+        {
+          "path": "/checks/budgetFits",
+          "equals": true
+        },
+        {
+          "path": "/checks/provenancePreserved",
+          "equals": true
+        },
+        {
+          "path": "/checks/sectionAccounting",
+          "equals": true
+        },
+        {
+          "path": "/checks/omissionsVisible",
+          "equals": true
+        },
+        {
+          "path": "/result/project/id",
+          "equals": "synthetic-project"
+        },
+        {
+          "path": "/result/taskId",
+          "equals": "synthetic-task"
+        },
+        {
+          "path": "/result/resumeCapsule/state",
+          "equals": "in_progress"
+        },
+        {
+          "path": "/result/resumeCapsule/stateProvenance",
+          "equals": "agent_report"
+        },
+        {
+          "path": "/result/project/name",
+          "equals": "Résumé 🧭"
+        }
+      ]
+    }
+  ]
+}
