@@ -90,3 +90,30 @@ Schema-19 backup verification requires both execution-evidence tables, their
 required columns (including the captured proof fingerprint), and the associated
 lookup indexes. SQLite integrity alone cannot certify a copy missing these
 objects. Historical schema copies remain validated against their own version.
+
+## Incomplete provider extraction
+
+The OpenAI extraction adapter refuses an explicitly unfinished or failed
+Responses envelope even if its output text is already valid JSON. A present
+response or output-item status must be `completed`; non-null `error` or
+`incomplete_details` also prevents extraction. The failure is HTTP 409 with
+`openai_incomplete_output` and a generic message that excludes provider error
+text, output contents and response identifiers. It produces no candidates and
+adds no automatic retry.
+
+Malformed envelopes, output containers or content items return HTTP 409 with
+`openai_malformed_output`, also without provider text or identifiers. Refusals after response JSON is read
+persist one separate failed result job with validated actual token/cost usage
+when supplied by the provider; missing or invalid counters stay unknown, not
+zero or an estimate. The internal import claim remains separate, so an explicit
+retry cannot erase the earlier attempt's cost evidence. No source, excerpt,
+candidate record or evidence link is persisted from a refused extraction.
+
+Legacy compatible envelopes that omit status metadata retain their existing
+behavior. Completed output still follows excerpt-identity validation and the
+existing `owner_declaration` to `agent_report` clamp. Valid JSON, process
+completion, proposal creation and accepted knowledge remain separate evidence.
+This guard changes no provider selection, model, schema or authority policy.
+
+See the official [Responses status contract](https://developers.openai.com/api/reference/resources/responses/methods/retrieve)
+and the synthetic `openai-completion.test.ts` and `openai-refusal-http.test.ts` suites.

@@ -1,8 +1,9 @@
 import { and, eq, inArray, or } from "drizzle-orm";
-import type { AdapterUsage, ImportPreviewDto, ImportTextInput } from "@contextkeep/shared";
+import type { AdapterExtractResult, AdapterUsage, ImportPreviewDto, ImportTextInput } from "@contextkeep/shared";
 import type { Db } from "../db/client.js";
 import { importJobs, projects, recordEvidence, records, sourceExcerpts, sources } from "../db/schema.js";
 import { ApiError } from "../lib/errors.js";
+import { AdapterResponseError } from "../adapters/response-error.js";
 import { recordDedupHash, sha256 } from "../lib/hash.js";
 import { newId } from "../lib/ids.js";
 import { isoOrNull, nowIso } from "../lib/time.js";
@@ -190,7 +191,7 @@ export async function runImport(
   }
 
   // Adapter resolution BEFORE any writes (A14/A21): refused calls are audited.
-  let adapter;
+  let adapter: ReturnType<AdapterRegistry["get"]>;
   try {
     adapter = registry.get(input.adapterId);
   } catch (e) {
@@ -360,8 +361,37 @@ export async function runImport(
     providerUsage = est;
   }
 
-  const { candidates: rawCandidates, usage: actualUsageFromAdapter } =
-    await adapter.extract({
+  function recordUsageAnomaly(actualUsageFromAdapter: AdapterUsage | null): void {
+    if (providerUsage && actualUsageFromAdapter) {
+      const preflightUpperBound = providerUsage.estCostUsd;
+      if (actualUsageFromAdapter.estCostUsd > preflightUpperBound) {
+        writeAudit(db, {
+          actor: ctx.actor,
+          action: "provider_call.cost_accounting_anomaly",
+          targetType: "adapter",
+          targetId: adapter.id,
+          detail: {
+            reason:
+              "actual billable cost exceeded the pre-flight upper-bound estimate; " +
+              "this is a provider-cost-accounting defect that must be investigated",
+            preflightUpperBoundUsd: preflightUpperBound,
+            actualCostUsd: actualUsageFromAdapter.estCostUsd,
+            preflightInputTokens: providerUsage.inputTokens,
+            preflightOutputTokens: providerUsage.outputTokens,
+            actualInputTokens: actualUsageFromAdapter.inputTokens,
+            actualOutputTokens: actualUsageFromAdapter.outputTokens,
+            providerModel: actualUsageFromAdapter.model ?? providerUsage.model ?? null,
+            jobId,
+          },
+          requestId: ctx.requestId ?? null,
+        });
+      }
+    }
+  }
+
+  let extracted: AdapterExtractResult;
+  try {
+    extracted = await adapter.extract({
       sourceId: "pending",
       projectId: input.projectId,
       authorLabel: input.authorLabel ?? null,
@@ -373,32 +403,24 @@ export async function runImport(
         endOffset: e.endOffset,
       })),
     });
-
-  if (providerUsage && actualUsageFromAdapter) {
-    const preflightUpperBound = providerUsage.estCostUsd;
-    if (actualUsageFromAdapter.estCostUsd > preflightUpperBound) {
-      writeAudit(db, {
-        actor: ctx.actor,
-        action: "provider_call.cost_accounting_anomaly",
-        targetType: "adapter",
-        targetId: adapter.id,
-        detail: {
-          reason:
-            "actual billable cost exceeded the pre-flight upper-bound estimate; " +
-            "this is a provider-cost-accounting defect that must be investigated",
-          preflightUpperBoundUsd: preflightUpperBound,
-          actualCostUsd: actualUsageFromAdapter.estCostUsd,
-          preflightInputTokens: providerUsage.inputTokens,
-          preflightOutputTokens: providerUsage.outputTokens,
-          actualInputTokens: actualUsageFromAdapter.inputTokens,
-          actualOutputTokens: actualUsageFromAdapter.outputTokens,
-          providerModel: actualUsageFromAdapter.model ?? providerUsage.model ?? null,
-          jobId,
+  } catch (error) {
+    if (error instanceof AdapterResponseError) {
+      recordUsageAnomaly(error.usage);
+      insertJob(db, "failed", {
+        adapterVersion: adapter.version,
+        errorCode: error.code,
+        providerModel: error.usage?.model ?? providerUsage?.model ?? null,
+        usageJson: {
+          preflightUsage: providerUsage,
+          ceilingUsd: deps.costCeilingUsd,
+          actualUsage: error.usage,
         },
-        requestId: ctx.requestId ?? null,
       });
     }
+    throw error;
   }
+  const { candidates: rawCandidates, usage: actualUsageFromAdapter } = extracted;
+  recordUsageAnomaly(actualUsageFromAdapter);
 
   const warnings: string[] = [];
   let clamped = 0;

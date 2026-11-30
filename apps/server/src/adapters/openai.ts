@@ -6,6 +6,7 @@ import type {
   ExtractionAdapter,
 } from "@contextkeep/shared";
 import { ApiError } from "../lib/errors.js";
+import { AdapterResponseError } from "./response-error.js";
 import { createProviderAbortGuard } from "./abort.js";
 
 /**
@@ -18,8 +19,8 @@ import { createProviderAbortGuard } from "./abort.js";
  *    runImport refuses BEFORE fetch.
  *  - extract() POSTs to /v1/responses with strict Structured Outputs;
  *    parses, validates, clamps, and returns AdapterCandidate[].
- *  - Actual usage is captured from response.usage and exposed via
- *    getActualUsage() so runImport can persist it separately and run
+ *  - Actual usage is captured from response.usage in the request-scoped
+ *    result or refusal error so runImport can persist it separately and run
  *    the actualCost <= preflightUpperBound invariant check.
  *  - A20: evidenceBasis="owner_declaration" is clamped to "agent_report"
  *    (extract does not produce owner-confirmed evidence).
@@ -99,6 +100,11 @@ const OPENAI_RESPONSE_SCHEMA = {
   required: ["candidates"],
   additionalProperties: false as const,
 };
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+}
 
 function readConfig() {
   return {
@@ -298,46 +304,77 @@ export const openaiAdapter: ExtractionAdapter = {
       abortGuard.dispose();
     }
 
-    // Capture actual usage FIRST so it's available even if candidate parsing fails.
-    const usageObj = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } })
-      ?.usage;
+    // Capture only validated billing counters before any completion or shape refusal.
+    // The error carries this request-local evidence internally, never as HTTP details.
+    const envelope = asRecord(body);
+    const usageObj = asRecord(envelope?.usage);
     const ai = usageObj?.input_tokens;
     const ao = usageObj?.output_tokens;
-    const usage: AdapterUsage | null =
-      typeof ai === "number" && typeof ao === "number"
-        ? buildUsage(ai, ao, cfg.model, cfg.inputPricePerMTok, cfg.outputPricePerMTok)
-        : null;
+    const measured = typeof ai === "number" && Number.isSafeInteger(ai) && ai >= 0 &&
+      typeof ao === "number" && Number.isSafeInteger(ao) && ao >= 0
+      ? buildUsage(ai, ao, cfg.model, cfg.inputPricePerMTok, cfg.outputPricePerMTok)
+      : null;
+    const usage: AdapterUsage | null = measured &&
+      Number.isFinite(measured.estCostUsd) && measured.estCostUsd >= 0 ? measured : null;
+    function refuse(code: string, message: string): never {
+      throw new AdapterResponseError(code, message, usage);
+    }
+    if (!envelope) {
+      refuse("openai_malformed_output", "OpenAI returned a malformed response envelope.");
+    }
 
-    // Extract structured output text.
-    const outputArr = (body as {
-      output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-    })?.output;
-    const message = outputArr?.find((o) => o.content?.some((c) => c.type === "output_text"));
-    const textContent = message?.content?.find((c) => c.type === "output_text")?.text;
-    if (typeof textContent !== "string") {
-      throw new ApiError(
-        409,
-        "openai_malformed_output",
-        "OpenAI response missing structured output text.",
+    // Parseable JSON alone does not prove completion. Preserve compatible
+    // status-less envelopes, but refuse every explicit unfinished/error signal.
+    const unfinishedItem = Array.isArray(envelope.output) && envelope.output.some(item => {
+      const record = asRecord(item);
+      return record && Object.hasOwn(record, "status") && record.status !== "completed";
+    });
+    if (
+      (Object.hasOwn(envelope, "status") && envelope.status !== "completed") ||
+      envelope.error != null || envelope.incomplete_details != null || unfinishedItem
+    ) {
+      refuse(
+        "openai_incomplete_output",
+        "OpenAI response did not complete successfully; no extraction was produced.",
       );
+    }
+
+    // Validate provider-controlled containers before traversing them. Do not
+    // turn malformed output/content into a TypeError or expose raw provider data.
+    if (!Array.isArray(envelope.output)) {
+      refuse("openai_malformed_output", "OpenAI response missing structured output text.");
+    }
+    let textContent: string | undefined;
+    for (const rawItem of envelope.output) {
+      const item = asRecord(rawItem);
+      if (!item) refuse("openai_malformed_output", "OpenAI returned a malformed output item.");
+      if (!Object.hasOwn(item, "content")) continue;
+      if (!Array.isArray(item.content)) {
+        refuse("openai_malformed_output", "OpenAI returned malformed output content.");
+      }
+      for (const rawPart of item.content) {
+        const part = asRecord(rawPart);
+        if (!part) refuse("openai_malformed_output", "OpenAI returned malformed output content.");
+        if (part.type === "output_text") {
+          if (typeof part.text !== "string") {
+            refuse("openai_malformed_output", "OpenAI returned malformed structured output text.");
+          }
+          textContent ??= part.text;
+        }
+      }
+    }
+    if (textContent === undefined) {
+      refuse("openai_malformed_output", "OpenAI response missing structured output text.");
     }
 
     let parsed: { candidates?: Array<Record<string, unknown>> };
     try {
       parsed = JSON.parse(textContent);
     } catch {
-      throw new ApiError(
-        409,
-        "openai_malformed_output",
-        "OpenAI structured output is not valid JSON.",
-      );
+      refuse("openai_malformed_output", "OpenAI structured output is not valid JSON.");
     }
     if (!parsed || !Array.isArray(parsed.candidates)) {
-      throw new ApiError(
-        409,
-        "openai_malformed_output",
-        "OpenAI structured output missing 'candidates' array.",
-      );
+      refuse("openai_malformed_output", "OpenAI structured output missing 'candidates' array.");
     }
 
     // Validate excerpt IDs against input — hallucinated IDs are dropped.
