@@ -74,8 +74,12 @@ or remove baseline invariants.
 
 Introduction is an explicit exception only for base
 `5ee5b88c15b6fda60793448272f4f3c850605070`, which predates this adapter.
-That report says `candidate_bootstrap`. Every later missing base controller
-fails. The report records both Git commits and blob identities.
+That report says `candidate_bootstrap`; the workflow extracts the controller
+from the exact candidate Git commit, never from the mutable worktree after tests.
+Every control file and the corpus must match that candidate's blobs. A partial
+baseline controller fails even at the introduction base. Every later missing
+base controller fails. The report records both Git commits, implementation blob
+identities, and the control commit and blobs.
 Intentional behavior changes require an independently reviewed contract update;
 there is no automatic difference acceptance.
 
@@ -88,8 +92,9 @@ provider adapter tests. A completed process is not a verified task; an expired
 start lease does not authorize replay. This harness introduces no new store,
 scheduler, provider framework, subagent role system or compaction hook.
 
-Fourteen adapter regressions include equal-but-wrong baseline/candidate,
+Adapter regressions include equal-but-wrong baseline/candidate,
 provenance changes checked against original inputs, non-finite/undefined output,
 forbidden imports, timeouts, forged candidate verification and immutable Git
-controller checks. These synthetic tests are a bounded correctness gate, not
+controller checks, bootstrap corpus/control tampering, partial baseline bundles,
+and local implementation edits ignored by exact-blob extraction. These synthetic tests are a bounded correctness gate, not
 a claim that all continuity mechanisms are newly implemented or fully qualified.

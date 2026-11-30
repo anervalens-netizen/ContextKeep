@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[1]
@@ -186,6 +187,74 @@ class ContextDifferentialTests(unittest.TestCase):
         self.assertEqual(report["ci"]["revisions"]["baseline"]["commit"], baseline)
         self.assertEqual(report["ci"]["revisions"]["candidate"]["commit"], candidate)
         self.assertEqual(report["status"], "differences")
+
+    def bootstrap_repository(self, partial=None):
+        repository = self.candidate
+        control = repository / "scripts/differential"
+        self.git(repository, "init", "-q")
+        self.git(repository, "config", "user.name", "Fixture")
+        self.git(repository, "config", "user.email", "fixture@users.noreply.github.com")
+        if partial is not None:
+            control.mkdir(parents=True)
+            (control / partial).write_bytes((HERE / partial).read_bytes())
+        self.git(repository, "add", ".")
+        self.git(repository, "commit", "-qm", "Synthetic pre-controller baseline")
+        baseline = self.git(repository, "rev-parse", "HEAD")
+        shutil.copytree(HERE, control, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        self.git(repository, "add", ".")
+        self.git(repository, "commit", "-qm", "Synthetic controller introduction")
+        candidate = self.git(repository, "rev-parse", "HEAD")
+        return repository, control, baseline, candidate
+
+    def test_bootstrap_binds_corpus_and_ignores_local_source_substitution(self):
+        repository, control, baseline, candidate = self.bootstrap_repository()
+        with patch.object(self.ci, "BOOTSTRAP_BASE", baseline), patch.object(self.ci, "HERE", control):
+            # Local implementation changes do not replace the exact Git blobs.
+            self.replace(repository, "context-selection.ts", "limit <= 1 ? 1", "limit <= 1 ? 0")
+            report = self.ci.run(repository, baseline, candidate)
+            self.assertEqual(report["status"], "pass")
+            self.assertEqual(report["compatibility"]["casesCompared"], 30)
+            self.assertEqual(report["ci"]["controlCommit"], candidate)
+            self.assertEqual(set(report["ci"]["controlFiles"]), set(self.ci.CONTROL))
+            corpus = control / "cases.json"
+            document = json.loads(corpus.read_text())
+            document["cases"] = document["cases"][:1]
+            corpus.write_text(json.dumps(document))
+            with self.assertRaisesRegex(ValueError, "Controller differs"):
+                self.ci.run(repository, baseline, candidate)
+
+    def test_bootstrap_rejects_each_modified_or_linked_control(self):
+        repository, control, baseline, candidate = self.bootstrap_repository()
+        with patch.object(self.ci, "BOOTSTRAP_BASE", baseline), patch.object(self.ci, "HERE", control):
+            for name in self.ci.CONTROL:
+                with self.subTest(name=name):
+                    path = control / name
+                    original = path.read_bytes()
+                    path.write_bytes(original + b"\n")
+                    with self.assertRaisesRegex(ValueError, "Controller differs"):
+                        self.ci.control_origin(repository, baseline, candidate)
+                    path.write_bytes(original)
+            corpus = control / "cases.json"
+            copied = self.root / "linked-corpus.json"
+            shutil.copyfile(corpus, copied)
+            corpus.unlink()
+            corpus.symlink_to(copied)
+            with self.assertRaisesRegex(ValueError, "Controller differs"):
+                self.ci.control_origin(repository, baseline, candidate)
+
+    def test_partial_bootstrap_baseline_cannot_fall_back_to_candidate(self):
+        # run.py absent used to trigger fallback even when other control files existed.
+        repository, control, baseline, candidate = self.bootstrap_repository(partial="cases.json")
+        with patch.object(self.ci, "BOOTSTRAP_BASE", baseline), patch.object(self.ci, "HERE", control):
+            with self.assertRaisesRegex(ValueError, "Incomplete baseline controller"):
+                self.ci.run(repository, baseline, candidate)
+
+    def test_partial_baseline_with_runner_is_rejected(self):
+        repository, control, baseline, candidate = self.bootstrap_repository(partial="run.py")
+        with patch.object(self.ci, "BOOTSTRAP_BASE", baseline), patch.object(self.ci, "HERE", control):
+            with self.assertRaisesRegex(ValueError, "Incomplete baseline controller"):
+                self.ci.run(repository, baseline, candidate)
 
 
 if __name__ == "__main__":
