@@ -1,0 +1,75 @@
+name: Context differential
+
+on:
+  pull_request:
+    paths:
+      - 'apps/server/src/services/context-selection.ts'
+      - 'apps/server/src/services/context-packing.ts'
+      - 'apps/server/src/services/context-budget.ts'
+      - 'apps/server/src/services/evidence-read-defaults.ts'
+      - 'apps/server/src/lib/errors.ts'
+      - 'scripts/differential/**'
+      - '.github/workflows/context-differential.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/server/src/services/context-selection.ts'
+      - 'apps/server/src/services/context-packing.ts'
+      - 'apps/server/src/services/context-budget.ts'
+      - 'apps/server/src/services/evidence-read-defaults.ts'
+      - 'apps/server/src/lib/errors.ts'
+      - 'scripts/differential/**'
+      - '.github/workflows/context-differential.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: context-differential-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  context-differential:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+      - name: Adapter failure and invariant regressions
+        run: python3 -I -B -m unittest discover -s scripts/differential -p 'test_*.py' -v
+      - name: Compare exact commits with the baseline controller
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          control="${RUNNER_TEMP}/context-pure-control"
+          mkdir -p "${control}"
+          if git cat-file -e "${BASE_SHA}:scripts/differential/run.py" 2>/dev/null; then
+            git archive "${BASE_SHA}" scripts/differential | tar -x -C "${control}"
+          elif [[ "${BASE_SHA}" == "5ee5b88c15b6fda60793448272f4f3c850605070" ]]; then
+            git archive "${HEAD_SHA}" scripts/differential | tar -x -C "${control}"
+          else
+            echo "Baseline controller missing outside the qualified introduction."
+            exit 2
+          fi
+          python3 -I -B "${control}/scripts/differential/ci.py" \
+            --repository "${GITHUB_WORKSPACE}" --baseline "${BASE_SHA}" --candidate "${HEAD_SHA}" \
+            --output "${RUNNER_TEMP}/context-pure-differential.json"
+      - name: Retain payload-free comparison evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: context-pure-differential-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/context-pure-differential.json
+          if-no-files-found: warn
+          retention-days: 14
