@@ -120,6 +120,24 @@ def run_comparison(baseline, candidate, corpus=None, *, timeout=20):
     return report
 
 
+def write_report(path, text):
+    # Error reports must not import a runner that validation already refused.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=".context-pure-report-", delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True)
@@ -132,7 +150,7 @@ def main():
     encoded = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
     try:
         if args.output:
-            load_runner()._write_report(args.output, encoded)
+            write_report(args.output, encoded)
         else:
             print(encoded, end="")
     except (OSError, ValueError, subprocess.SubprocessError):
