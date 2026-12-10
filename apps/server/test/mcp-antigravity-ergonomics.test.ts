@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { makeTestApp, type TestApp } from "./helpers.js";
 
@@ -243,5 +244,83 @@ describe("ContextKeep MCP Antigravity ergonomics", () => {
       antigravity: TOKEN_ANTIGRAVITY,
       chatgpt: TOKEN_CHATGPT,
     });
+  });
+
+  it("keeps beta event cursors and principals independent of unrelated client tokens", async () => {
+    const t1 = await makeTestApp({
+      mcpClientTokens: {
+        first: TOKEN_PRIMARY,
+        antigravity: TOKEN_ANTIGRAVITY,
+      },
+    });
+    tracked.push(t1);
+    const projectRes = await t1.post("/api/projects", { name: "Event principal stability", aliases: [] });
+    expect(projectRes.statusCode).toBe(200);
+    const projectId = projectRes.json<{ id: string }>().id;
+    const taskRes = await call(t1, TOKEN_ANTIGRAVITY, "create_task", {
+      projectId,
+      title: "Event cursor continuity",
+      objective: "Ensure cursors remain valid when another client token changes.",
+      clientId: "antigravity",
+      sessionId: "events-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(taskRes.isError).not.toBe(true);
+    const taskId = taskRes.structuredContent.taskId as string;
+
+    const pollRequest = (cursor?: string) => ({
+      method: "POST" as const,
+      url: "/mcp/events-beta",
+      headers: {
+        authorization: `Bearer ${TOKEN_ANTIGRAVITY}`,
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "events/poll",
+        "mcp-name": "execution.finished",
+      },
+      payload: {
+        jsonrpc: "2.0",
+        id: crypto.randomUUID(),
+        method: "events/poll",
+        params: {
+          name: "execution.finished",
+          arguments: { projectId, taskId },
+          ...(cursor ? { cursor } : {}),
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { name: "antigravity-test", version: "1" },
+            "io.modelcontextprotocol/clientCapabilities": {
+              extensions: { "io.modelcontextprotocol/events": {} },
+            },
+          },
+        },
+      },
+    });
+    const firstPoll = await t1.app.inject(pollRequest());
+    expect(firstPoll.statusCode).toBe(200);
+    const cursor = firstPoll.json().result.cursor as string;
+    expect(typeof cursor).toBe("string");
+
+    // Restart server against the exact same SQLite DB with reordered/rotated unrelated client token.
+    await t1.app.close();
+    const restarted = await buildApp({
+      config: {
+        ...t1.config,
+        mcpClientTokens: {
+          antigravity: TOKEN_ANTIGRAVITY,
+          rotatedOther: TOKEN_CHATGPT,
+        },
+      },
+      logger: false,
+    });
+    try {
+      const secondPoll = await restarted.inject(pollRequest(cursor));
+      expect(secondPoll.statusCode).toBe(200);
+      expect(secondPoll.json().error).toBeUndefined();
+      expect(secondPoll.json().result.events).toEqual([]);
+    } finally {
+      await restarted.close();
+    }
   });
 });

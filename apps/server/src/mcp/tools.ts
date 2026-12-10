@@ -392,7 +392,7 @@ export interface ContextKeepMcpOptions {
   defaultClientId?: string | null;
   delegateWorkingMemory?: boolean;
   buildSha?: string | null;
-  workflowEvents?: WorkflowEvents;
+  workflowEvents?: Pick<WorkflowEvents, "subscribe" | "unsubscribe">;
   webDist?: string;
   preferencesPath?: string;
 }

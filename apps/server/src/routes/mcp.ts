@@ -21,12 +21,13 @@ import { createContextKeepMcpServer } from "../mcp/tools.js";
  */
 export function registerMcpRoutes(app: FastifyInstance): void {
   const { config, deps } = app.ck;
-  const authEntries: Array<{ token: string; clientId: string | null; digest: Buffer }> = [];
+  const authEntries: Array<{ token: string; clientId: string | null; digest: Buffer; principal: string }> = [];
   if (config.mcpToken) {
     authEntries.push({
       token: config.mcpToken,
       clientId: config.mcpDefaultClientId,
       digest: crypto.createHash("sha256").update(`Bearer ${config.mcpToken}`).digest(),
+      principal: crypto.createHash("sha256").update(config.mcpToken).digest("hex"),
     });
   }
   for (const [clientId, clientToken] of Object.entries(config.mcpClientTokens)) {
@@ -34,6 +35,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
       token: clientToken,
       clientId,
       digest: crypto.createHash("sha256").update(`Bearer ${clientToken}`).digest(),
+      principal: crypto.createHash("sha256").update(clientToken).digest("hex"),
     });
   }
   const resolveAuth = (authorization: string | undefined) => {
@@ -47,9 +49,11 @@ export function registerMcpRoutes(app: FastifyInstance): void {
   const secrets = [...authEntries.map((entry) => entry.token), config.sessionSecret];
   // A release missing its procedures must fail readiness instead of advertising broken skills.
   if (authEntries.length > 0) app.addHook("onReady", async () => { await workflowSkillCatalog(); });
-  const primaryToken = config.mcpToken ?? authEntries[0]?.token;
-  const principal = primaryToken && crypto.createHash("sha256").update(primaryToken).digest("hex");
-  const workflowEvents = principal ? new WorkflowEvents(deps,principal,config.sessionSecret) : undefined;
+  const allowedPrincipals = new Set(authEntries.map((entry) => entry.principal));
+  const fallbackPrincipal = authEntries[0]?.principal;
+  const workflowEvents = fallbackPrincipal
+    ? new WorkflowEvents(deps, fallbackPrincipal, config.sessionSecret, undefined, allowedPrincipals)
+    : undefined;
   let pumping: Promise<unknown> | undefined;
   const timer = workflowEvents ? setInterval(()=>{ if(!pumping) pumping=workflowEvents.pump().catch(()=>app.log.error("Workflow delivery failed; details omitted.")).finally(()=>{pumping=undefined;}); },2000) : undefined;
   timer?.unref();
@@ -65,7 +69,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
       defaultClientId: matched?.clientId ?? config.mcpDefaultClientId,
       delegateWorkingMemory: config.mcpDelegateWorkingMemory,
       buildSha: config.buildSha,
-      workflowEvents,
+      workflowEvents: matched ? workflowEvents?.forPrincipal(matched.principal) : workflowEvents,
       webDist: config.webDist,
       preferencesPath: path.join(config.dataDir, "panel-preferences.json"),
     });
@@ -117,7 +121,10 @@ export function registerMcpRoutes(app: FastifyInstance): void {
       }
     },
   };
-  const beta = createMcpHandler(() => createBetaEventsServer(deps, principal!, config.sessionSecret), {
+  const beta = createMcpHandler((ctx) => {
+    const matched = resolveAuth(ctx.requestInfo?.headers.get("authorization") ?? undefined);
+    return createBetaEventsServer(deps, matched?.principal ?? fallbackPrincipal!, config.sessionSecret);
+  }, {
     legacy: "reject",
     onerror: () => app.log.error("MCP beta handler failed; details omitted."),
   });

@@ -130,13 +130,22 @@ export class WorkflowEvents {
   }
 
   private key: Buffer;
+  private allowedPrincipals: ReadonlySet<string>;
   constructor(
     private deps: ServiceDeps,
     private principal: string,
     encryptionSecret: string,
     private post: WebhookPost = webhookPost,
+    allowedPrincipals?: ReadonlySet<string>,
   ) {
     this.key = createHash("sha256").update(encryptionSecret).digest();
+    this.allowedPrincipals = allowedPrincipals ?? new Set([principal]);
+  }
+  forPrincipal(principal: string): Pick<WorkflowEvents, "subscribe" | "unsubscribe"> {
+    return {
+      subscribe: (raw: unknown) => this.subscribe(raw, principal),
+      unsubscribe: (raw: unknown) => this.unsubscribe(raw, principal),
+    };
   }
   private seal(value: string) {
     const iv = randomBytes(12),
@@ -156,15 +165,18 @@ export class WorkflowEvents {
       "utf8",
     );
   }
-  private id(i: {
-    name: string;
-    arguments: z.infer<typeof EventFilter>;
-    delivery: { url: string };
-  }) {
+  private id(
+    i: {
+      name: string;
+      arguments: z.infer<typeof EventFilter>;
+      delivery: { url: string };
+    },
+    principal = this.principal,
+  ) {
     return createHash("sha256")
       .update(
         JSON.stringify([
-          this.principal,
+          principal,
           i.delivery.url,
           i.name,
           i.arguments.projectId,
@@ -191,7 +203,7 @@ export class WorkflowEvents {
       "X-MCP-Subscription-Id": id,
     };
   }
-  async subscribe(raw: unknown) {
+  async subscribe(raw: unknown, principal = this.principal) {
     const i = SubscribeInput.parse(raw);
     requireTaskScope(this.deps, i.arguments.projectId, i.arguments.taskId);
     if (!secretValid(i.delivery.secret))
@@ -201,7 +213,7 @@ export class WorkflowEvents {
     } catch {
       throw new CallbackError("invalid_url");
     }
-    const id = this.id(i),
+    const id = this.id(i, principal),
       now = new Date(),
       existing = this.deps.sqlite
         .prepare("SELECT * FROM workflow_subscriptions WHERE id=?")
@@ -261,7 +273,7 @@ export class WorkflowEvents {
         )
         .run(
           id,
-          this.principal,
+          principal,
           i.arguments.projectId,
           i.arguments.taskId,
           i.delivery.url,
@@ -283,9 +295,9 @@ export class WorkflowEvents {
     })();
     return { id, refreshBefore: expires, cursor: null, truncated: false };
   }
-  unsubscribe(raw: unknown) {
+  unsubscribe(raw: unknown, principal = this.principal) {
     const i = UnsubscribeInput.parse(raw),
-      id = this.id(i);
+      id = this.id(i, principal);
     requireTaskScope(this.deps, i.arguments.projectId, i.arguments.taskId);
     // Tombstone even if verification has not yet persisted its subscription.
     this.deps.sqlite
@@ -295,7 +307,7 @@ export class WorkflowEvents {
       )
       .run(
         id,
-        this.principal,
+        principal,
         i.arguments.projectId,
         i.arguments.taskId,
         i.delivery.url,
@@ -350,7 +362,7 @@ export class WorkflowEvents {
       let revoked =
         !sub ||
         !sub.active ||
-        sub.principal !== this.principal ||
+        !this.allowedPrincipals.has(sub.principal) ||
         sub.expires_at <= now;
       if (sub && !revoked)
         try {

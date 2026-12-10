@@ -61,8 +61,19 @@ if (actualLogo !== expectedLogo) {
   }
 }
 
-// 2. Check / optionally sync skill inventory and frontmatter parity
+// 2. Optionally sync bundled skills BEFORE evaluating inventory parity
 const bundledNames = listSkillNames(bundledSkillsDir);
+if (syncSkills && !checkOnly) {
+  for (const skill of bundledNames) {
+    const srcFile = path.join(bundledSkillsDir, skill, "SKILL.md");
+    const dstFile = path.join(targetSkillsDir, skill, "SKILL.md");
+    fs.mkdirSync(path.dirname(dstFile), { recursive: true });
+    fs.writeFileSync(dstFile, fs.readFileSync(srcFile, "utf8"), "utf8");
+    console.log(`Synced skill ${skill} -> ${dstFile}`);
+  }
+}
+
+// 3. Check skill inventory and frontmatter parity
 const targetNames = listSkillNames(targetSkillsDir);
 if (JSON.stringify(bundledNames) !== JSON.stringify(targetNames)) {
   issues.push(
@@ -74,12 +85,6 @@ for (const skill of bundledNames) {
   const srcFile = path.join(bundledSkillsDir, skill, "SKILL.md");
   const dstFile = path.join(targetSkillsDir, skill, "SKILL.md");
   const srcContent = fs.readFileSync(srcFile, "utf8");
-  if (syncSkills && !checkOnly) {
-    fs.mkdirSync(path.dirname(dstFile), { recursive: true });
-    fs.writeFileSync(dstFile, srcContent, "utf8");
-    console.log(`Synced skill ${skill} -> ${dstFile}`);
-    continue;
-  }
   if (!fs.existsSync(dstFile)) {
     issues.push(`Missing target skill: ${dstFile}`);
     continue;
