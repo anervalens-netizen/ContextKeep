@@ -653,7 +653,7 @@ export function taskDossier(
       ]),
     )
     .digest("hex");
-  const stateToken = [
+  const rawStateToken = [
     project.revision, project.lifecycle,
     task.revision,
     progress?.recordId ?? "",
@@ -670,6 +670,7 @@ export function taskDossier(
     unresolved.fingerprint,
     blockerFingerprint,
   ].join(":");
+  const stateToken = `st1-${createHash("sha256").update(rawStateToken).digest("hex").slice(0, 32)}`;
   const warnings: string[] = [];
   if (["done", "cancelled"].includes(state) && blockers.activeCount > 0)
     warnings.push(
@@ -1332,6 +1333,7 @@ export function portfolioOverview(
   limit = 20,
   includeRetired = false,
   selection: TaskSelection = "all_actions",
+  projection: "full" | "compact" = "full",
 ) {
   const where = includeRetired ? "1=1" : "lifecycle<>'retired'";
   const projects = deps.sqlite
@@ -1371,12 +1373,37 @@ export function portfolioOverview(
     return value;
   };
 
+  const compactDigest = (item: ReturnType<typeof taskDigest>) => ({
+    taskId: item.taskId,
+    title: item.title,
+    state: item.state,
+    stateSource: item.stateSource,
+    nextAction: item.nextAction,
+    activeBlockers: item.activeBlockers,
+    needsAttention: item.needsAttention,
+    taskRevision: item.taskRevision,
+  });
+
   return {
     selection,
+    ...(projection === "compact" ? { projection: "compact" as const } : {}),
     items: projects.map((p) => {
       const rows = rowsByProject.get(p.id) ?? [];
-      const tasks = rows.slice(0, 3).map(digest);
+      const tasks = rows.slice(0, 3).map((row) =>
+        projection === "compact" ? compactDigest(digest(row)) : digest(row),
+      );
       const attentionRows = rows.filter((row) => attentionReasons.has(row.id));
+      if (projection === "compact") {
+        return {
+          id: p.id,
+          name: p.name,
+          lifecycle: p.lifecycle,
+          revision: p.revision,
+          tasks,
+          taskCount: rows.length,
+          attentionCount: attentionRows.length,
+        };
+      }
       const attentionTasks = attentionRows.slice(0, 3).map((row) => {
         const item = digest(row);
         return {

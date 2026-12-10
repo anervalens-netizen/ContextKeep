@@ -477,6 +477,31 @@ export function getTaskView(
       "Execution completion, verification and task progress are separate. Reports remain unreviewed unless explicitly accepted.",
   };
 }
+function compactTaskItem(r: {
+  id: string;
+  projectId: string;
+  subject: string;
+  reviewStatus: string;
+  taskStatus: string | null;
+  revision: number;
+  effectiveState: string;
+  stateSource: string;
+}) {
+  return {
+    id: r.id,
+    taskId: r.id,
+    projectId: r.projectId,
+    title: r.subject,
+    subject: r.subject,
+    state: r.effectiveState,
+    effectiveState: r.effectiveState,
+    stateSource: r.stateSource,
+    taskStatus: r.taskStatus,
+    reviewStatus: r.reviewStatus,
+    revision: r.revision,
+  };
+}
+
 export function listTasks(
   deps: ServiceDeps,
   projectId: string,
@@ -485,8 +510,13 @@ export function listTasks(
   selection: TaskSelection = "all_actions",
   q?: string,
   view?: "recent" | "attention" | "active",
+  projection: "full" | "compact" = "full",
 ) {
-  if(view) return taskNavigationPage(deps,projectId,offset,limit,selection,view,q);
+  if (view) {
+    const page = taskNavigationPage(deps, projectId, offset, limit, selection, view, q);
+    if (projection !== "compact") return page;
+    return { ...page, projection: "compact" as const, items: page.items.map(compactTaskItem) };
+  }
   const query = q?.trim();
   const search = query ? " AND instr(lower(r.subject),lower(?)) > 0" : "";
   const parameters = query ? [projectId, query] : [projectId];
@@ -505,11 +535,13 @@ export function listTasks(
   ).n;
   return {
     selection,
+    ...(projection === "compact" ? { projection: "compact" as const } : {}),
     items: rows.map((row) => {
       const r = row as { id: string; projectId: string; subject: string; text: string; reviewStatus: string; taskStatus: string | null; revision: number };
       const operationalProgress = getTaskProgress(deps, r.id);
       const state = effectiveTaskState(deps, r, operationalProgress);
-      return { ...r, operationalProgress, effectiveState: state.state, stateSource: state.stateSource };
+      const item = { ...r, operationalProgress, effectiveState: state.state, stateSource: state.stateSource };
+      return projection === "compact" ? compactTaskItem(item) : item;
     }),
     total,
     offset,

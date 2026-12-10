@@ -7,6 +7,7 @@ import { createProject, updateProject, setProjectLifecycle, createRecord, review
   deleteRecord, restoreRecord, requireProject, requireRecord, deletionReceipt } from "../services/memory-management.js";
 import { listRecords, listSources, readSource, pageResult } from "./reads.js";
 import { ApiError } from "../lib/errors.js";
+import { normalizeUtcIso } from "../lib/time.js";
 import type { ServiceDeps, ActorCtx } from "../services/import.js";
 import { searchSourceEvidence } from "../services/source-evidence-search.js";
 import { createRelation, searchRelations } from "../services/relations.js";
@@ -163,15 +164,15 @@ export function registerManagementTools(define: DefineTool, deps: ServiceDeps, a
     z.object({ projectId: z.string(), scope: z.string(), canonicalRelations: z.array(z.unknown()), workingRelations: z.array(z.unknown()), relations: z.array(z.unknown()) }).passthrough());
   define("create_relation","Create one evidence-linked proposed fact relation. Relation kinds are exactly depends_on, blocks, affects or runs_on. It always remains proposed until review_records accepts it; it never fabricates owner authority.",
     z.strictObject({ projectId: Id, sourceExcerptId: Id, subject: z.string().trim().min(1).max(400), relation: RelationKind,
-      object: z.string().trim().min(1).max(400), evidenceBasis: z.enum(["agent_report","document","observed_technical"]).default("agent_report"), eventAt: z.string().datetime().nullable().default(null),
+      object: z.string().trim().min(1).max(400), evidenceBasis: z.enum(["agent_report","document","observed_technical"]).default("agent_report"), eventAt: z.iso.datetime({ offset: true }).nullable().default(null),
       ...Identity, idempotencyKey: Key }), false,
-    input => createRelation(deps, input, actorFor(input)),
+    input => createRelation(deps, { ...input, eventAt: normalizeUtcIso(input.eventAt) }, actorFor(input)),
     z.object({ relation: z.unknown(), record: z.unknown(), duplicate: z.boolean() }).passthrough());
   define("create_record","Create a proposed fact/decision/action/constraint/question linked to an existing source excerpt from the same project. Preserves agent/document/observed provenance. Use review_records to accept; never labels agent findings as owner declarations.",
     z.strictObject({projectId:Id,sourceExcerptId:Id,recordType:RecordType,subject:z.string().trim().min(1).max(400),
       text:z.string().trim().min(1).max(8000),evidenceBasis:z.enum(["agent_report","document","observed_technical"]).default("agent_report"),
-      sourceEventAt:z.string().datetime().nullable().default(null),taskStatus:TaskStatus.nullable().default(null),
-      volatile:z.boolean().default(false),...Identity,idempotencyKey:Key}),false,input=>createRecord(deps,input,actorFor(input)),CreateRecordResult);
+      sourceEventAt:z.iso.datetime({ offset: true }).nullable().default(null),taskStatus:TaskStatus.nullable().default(null),
+      volatile:z.boolean().default(false),...Identity,idempotencyKey:Key}),false,input=>createRecord(deps,{...input,sourceEventAt:normalizeUtcIso(input.sourceEventAt)},actorFor(input)),CreateRecordResult);
   define("edit_record","Edit proposed content with current revision, or update taskStatus of an action. Accepted semantic changes use propose_correction + confirm_correction to retain history. Deleted records must be restored before editing.",
     z.strictObject({recordId:Id,revision:Revision,text:z.string().trim().min(1).max(8000).optional(),subject:z.string().trim().min(1).max(400).optional(),
       recordType:RecordType.optional(),taskStatus:TaskStatus.nullable().optional(),...Identity,idempotencyKey:Key}),false,input=>{

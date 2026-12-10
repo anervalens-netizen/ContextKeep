@@ -147,10 +147,10 @@ describe("bounded operational resume", () => {
       taskId: task.taskId,
       depth: "compact",
       format: "structured",
-      totalContextBudgetChars: 6000,
+      totalContextBudgetChars: 5200,
       unresolvedLimit: 8,
     });
-    expect(JSON.stringify(resumed).length).toBeLessThanOrEqual(6000);
+    expect(JSON.stringify(resumed).length).toBeLessThanOrEqual(5200);
     expect(resumed.dossier.unresolvedExecutionCount).toBe(8);
     const page = resumed.dossier.unresolvedExecutions;
     expect(page.total).toBe(8);
@@ -164,7 +164,7 @@ describe("bounded operational resume", () => {
       taskId: task.taskId,
       depth: "compact",
       format: "structured",
-      totalContextBudgetChars: 6000,
+      totalContextBudgetChars: 5200,
       unresolvedOffset: page.nextOffset,
       unresolvedLimit: 2,
     });

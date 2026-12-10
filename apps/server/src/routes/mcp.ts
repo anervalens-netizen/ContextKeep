@@ -21,10 +21,34 @@ import { createContextKeepMcpServer } from "../mcp/tools.js";
  */
 export function registerMcpRoutes(app: FastifyInstance): void {
   const { config, deps } = app.ck;
+  const authEntries: Array<{ token: string; clientId: string | null; digest: Buffer }> = [];
+  if (config.mcpToken) {
+    authEntries.push({
+      token: config.mcpToken,
+      clientId: config.mcpDefaultClientId,
+      digest: crypto.createHash("sha256").update(`Bearer ${config.mcpToken}`).digest(),
+    });
+  }
+  for (const [clientId, clientToken] of Object.entries(config.mcpClientTokens)) {
+    authEntries.push({
+      token: clientToken,
+      clientId,
+      digest: crypto.createHash("sha256").update(`Bearer ${clientToken}`).digest(),
+    });
+  }
+  const resolveAuth = (authorization: string | undefined) => {
+    const actual = crypto.createHash("sha256").update(authorization ?? "").digest();
+    let matched: (typeof authEntries)[number] | null = null;
+    for (const entry of authEntries) {
+      if (crypto.timingSafeEqual(actual, entry.digest)) matched = entry;
+    }
+    return matched;
+  };
+  const secrets = [...authEntries.map((entry) => entry.token), config.sessionSecret];
   // A release missing its procedures must fail readiness instead of advertising broken skills.
-  if (config.mcpToken) app.addHook("onReady", async () => { await workflowSkillCatalog(); });
-  const token = config.mcpToken;
-  const principal = token && crypto.createHash("sha256").update(token).digest("hex");
+  if (authEntries.length > 0) app.addHook("onReady", async () => { await workflowSkillCatalog(); });
+  const primaryToken = config.mcpToken ?? authEntries[0]?.token;
+  const principal = primaryToken && crypto.createHash("sha256").update(primaryToken).digest("hex");
   const workflowEvents = principal ? new WorkflowEvents(deps,principal,config.sessionSecret) : undefined;
   let pumping: Promise<unknown> | undefined;
   const timer = workflowEvents ? setInterval(()=>{ if(!pumping) pumping=workflowEvents.pump().catch(()=>app.log.error("Workflow delivery failed; details omitted.")).finally(()=>{pumping=undefined;}); },2000) : undefined;
@@ -35,14 +59,17 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     await workflowEvents?.stopAndDrain();
     await pumping;
   });
-  const factory: McpServerFactory = () => createContextKeepMcpServer(deps, [token!, config.sessionSecret], {
-    defaultClientId: config.mcpDefaultClientId,
-    delegateWorkingMemory: config.mcpDelegateWorkingMemory,
-    buildSha: config.buildSha,
-    workflowEvents,
-    webDist:config.webDist,
-    preferencesPath:path.join(config.dataDir, "panel-preferences.json"),
-  });
+  const factory: McpServerFactory = (ctx) => {
+    const matched = resolveAuth(ctx.requestInfo?.headers.get("authorization") ?? undefined);
+    return createContextKeepMcpServer(deps, secrets, {
+      defaultClientId: matched?.clientId ?? config.mcpDefaultClientId,
+      delegateWorkingMemory: config.mcpDelegateWorkingMemory,
+      buildSha: config.buildSha,
+      workflowEvents,
+      webDist: config.webDist,
+      preferencesPath: path.join(config.dataDir, "panel-preferences.json"),
+    });
+  };
   const modernHandler = createMcpHandler(
     factory,
     {
@@ -118,10 +145,8 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     // Rate-limit BEFORE auth can short-circuit; rejected credentials count too.
     onRequest: [app.rateLimit({ max: 120, timeWindow: "1 minute" }), async (request, reply) => {
       reply.header("cache-control", "no-store");
-      if (!token) return reply.code(404).send({ error: "MCP is not configured." });
-      const actual = crypto.createHash("sha256").update(request.headers.authorization ?? "").digest();
-      const expected = crypto.createHash("sha256").update(`Bearer ${token}`).digest();
-      if (!crypto.timingSafeEqual(actual, expected)) {
+      if (authEntries.length === 0) return reply.code(404).send({ error: "MCP is not configured." });
+      if (!resolveAuth(request.headers.authorization)) {
         return reply.header("www-authenticate", 'Bearer realm="ContextKeep MCP local transport"')
           .code(401).send({ error: "MCP authentication required." });
       }

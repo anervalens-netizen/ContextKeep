@@ -1,6 +1,7 @@
 import { protectedTaskResume } from "../services/protected-context.js";
 import { safeValue } from "./safety.js";
 import { ApiError } from "../lib/errors.js";
+import { normalizeUtcIso } from "../lib/time.js";
 import { workflowResults } from "./workflow-results.js";
 import { structuredResume } from "../services/resume-response.js";
 import { createTaskHandoff } from "../services/task-handoff.js";
@@ -132,9 +133,14 @@ export function registerDossierTools(
   define(
     "get_portfolio",
     "Paginated recent tasks across projects; retired excluded by default.",
-    z.strictObject({ ...page, includeRetired: z.boolean().default(false), selection: z.enum(["all_actions", "actual_tasks"]).default("all_actions") }),
+    z.strictObject({
+      ...page,
+      includeRetired: z.boolean().default(false),
+      selection: z.enum(["all_actions", "actual_tasks"]).default("all_actions"),
+      projection: z.enum(["full", "compact"]).default("full"),
+    }),
     true,
-    (i) => portfolioOverview(deps, i.offset, i.limit, i.includeRetired, i.selection),
+    (i) => portfolioOverview(deps, i.offset, i.limit, i.includeRetired, i.selection, i.projection),
     workflowResults.get_portfolio!,
   );
   define(
@@ -157,13 +163,17 @@ export function registerDossierTools(
     "Dated changes, with pagination. Missing data is not success.",
     z.strictObject({
       projectId: uuid.optional(),
-      since: z.string().datetime(),
-      until: z.string().datetime().optional(),
+      since: z.iso.datetime({ offset: true }),
+      until: z.iso.datetime({ offset: true }).optional(),
       ...page,
       includeRetired: z.boolean().default(false),
     }),
     true,
-    (i) => operationalTimeline(deps, i),
+    (i) => operationalTimeline(deps, {
+      ...i,
+      since: normalizeUtcIso(i.since)!,
+      until: i.until ? normalizeUtcIso(i.until)! : undefined,
+    }),
     workflowResults.get_changes_digest!,
   );
   define(
@@ -242,12 +252,12 @@ export function registerDossierTools(
       ...write,
       runId: uuid,
       runRevision: z.number().int().min(1),
-      expectedClaimUpdatedAt: z.string().datetime(),
+      expectedClaimUpdatedAt: z.iso.datetime({ offset: true }),
       resultRecordId: uuid,
       result: z.enum(["reported", "needs_owner"]),
     }),
     false,
-    (i) => reconcileContinuation(deps, i),
+    (i) => reconcileContinuation(deps, { ...i, expectedClaimUpdatedAt: normalizeUtcIso(i.expectedClaimUpdatedAt)! }),
     workflowResults.reconcile_continuation!,
   );
 }
