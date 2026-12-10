@@ -162,11 +162,15 @@ export const workflowResults: Record<string, z.ZodType> = {
   }),
   list_tasks: page.extend({
     selection: z.enum(["all_actions", "actual_tasks"]),
+    projection: z.enum(["full", "compact"]).optional(),
     items: z.array(
       task.extend({
         effectiveState: state,
         stateSource,
-        operationalProgress: progress.nullable(),
+        operationalProgress: progress.nullable().optional(),
+        taskId: id.optional(),
+        title: z.string().optional(),
+        state: state.optional(),
       }),
     ),
   }),

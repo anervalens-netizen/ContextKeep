@@ -1,4 +1,5 @@
 import { workflowResults } from "./workflow-results.js";
+import { normalizeUtcIso } from "../lib/time.js";
 import { createTask } from "../services/create-task.js";
 import type { ActorCtx } from "../services/import.js";
 import { z } from "zod";
@@ -34,17 +35,18 @@ export function registerWorkflowTools(define: Define, deps: ServiceDeps, actorFo
     z.strictObject({projectId: scope.projectId, ...write, title: z.string().trim().min(1).max(400), objective: z.string().trim().min(1).max(8000), status: z.enum(["open", "in_progress", "blocked"]).default("open"), evidenceText: z.string().trim().min(1).max(64000).nullable().default(null)}), false, i => createTask(deps, i, actorFor(i)), workflowResults.create_task!);
   define(
     "list_tasks",
-    "List all_actions (legacy) or actual_tasks. Optional q matches literal title text for reuse candidates. Filtered totals and provenance retained.",
+    "List all_actions (legacy) or actual_tasks. Optional q matches literal title text for reuse candidates; projection=compact omits full text and nested progress. Filtered totals and provenance retained.",
     z.strictObject({
       projectId: scope.projectId,
       selection: z.enum(["all_actions", "actual_tasks"]).default("all_actions"),
+      projection: z.enum(["full", "compact"]).default("full"),
       q: z.string().trim().min(1).max(200).optional(),
       view: z.enum(["recent","attention","active"]).optional(),
       offset: z.number().int().min(0).default(0),
       limit: z.number().int().min(1).max(50).default(50),
     }),
     true,
-    (i) => listTasks(deps, i.projectId, i.offset, i.limit, i.selection, i.q, i.view),
+    (i) => listTasks(deps, i.projectId, i.offset, i.limit, i.selection, i.q, i.view, i.projection),
     workflowResults.list_tasks!,
   );
   define(
@@ -110,9 +112,9 @@ export function registerWorkflowTools(define: Define, deps: ServiceDeps, actorFo
       disposition: z.enum(["attached", "not_started", "lost"]),
       externalJobId: z.string().trim().min(1).max(200).nullable(),
       evidenceText: z.string().trim().min(1).max(64000),
-      evidenceSource: z.string().trim().min(1).max(1000), observedAt: z.string().datetime(),
+      evidenceSource: z.string().trim().min(1).max(1000), observedAt: z.iso.datetime({ offset: true }),
     }), false,
-    i => reconcileUncertainRun(deps, i, { actor: `owner:mcp:${i.clientId}:${i.sessionId}`, requestId: i.idempotencyKey }), workflowResults.reconcile_uncertain_run!,
+    i => reconcileUncertainRun(deps, { ...i, observedAt: normalizeUtcIso(i.observedAt)! }, { actor: `owner:mcp:${i.clientId}:${i.sessionId}`, requestId: i.idempotencyKey }), workflowResults.reconcile_uncertain_run!,
   );
   define(
     "observe_run",
@@ -126,10 +128,10 @@ export function registerWorkflowTools(define: Define, deps: ServiceDeps, actorFo
       identity: z.enum(["owner", "root", "interactive"]),
       status: z.enum(["completed", "failed", "cancelled", "lost"]),
       exitCode: z.number().int().nullable(),
-      observedAt: z.string().datetime(),
+      observedAt: z.iso.datetime({ offset: true }),
     }),
     false,
-    (i) => observeRun(deps, i),
+    (i) => observeRun(deps, { ...i, observedAt: normalizeUtcIso(i.observedAt)! }),
     workflowResults.observe_run!,
   );
   define(

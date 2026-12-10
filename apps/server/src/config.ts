@@ -15,6 +15,7 @@ const EnvSchema = z.object({
   CK_PORT: z.coerce.number().int().min(1).max(65535).default(3082),
   CK_HOST: z.string().min(1).default("127.0.0.1"),
   CK_MCP_TOKEN: z.preprocess(emptyToUndef, z.string().min(32).max(256).optional()),
+  CK_MCP_CLIENT_TOKENS: z.preprocess(emptyToUndef, z.string().min(2).optional()),
   CK_METRICS_TOKEN: z.preprocess(emptyToUndef, z.string().min(32).max(256).optional()),
   CK_MCP_DEFAULT_CLIENT_ID: z.preprocess(emptyToUndef, z.string().trim().min(1).max(80).optional()),
   CK_MCP_DELEGATE_WORKING_MEMORY: z.enum(["true", "false"]).default("false"),
@@ -74,6 +75,8 @@ export interface AppConfig {
   sessionSecret: string;
   /** Private MCP transport credential; independent from owner web login. */
   mcpToken: string | undefined;
+  /** Optional per-client bearer tokens mapping clientId -> secret for deterministic attribution. */
+  mcpClientTokens: Record<string, string>;
   /** Read-only monitoring credential; never grants owner or MCP access. */
   metricsToken?: string;
   /** Optional stable identity for this configured MCP/tunnel client. */
@@ -126,11 +129,28 @@ function resolveFrom(base: string, p: string): string {
   return path.isAbsolute(p) ? p : path.resolve(base, p);
 }
 
+const ClientTokensSchema = z.record(
+  z.string().trim().regex(/^[A-Za-z0-9._-]{1,80}$/),
+  z.string().min(32).max(256),
+);
+
+function parseClientTokens(raw: string | undefined): Record<string, string> {
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("CK_MCP_CLIENT_TOKENS must be valid JSON mapping clientId to bearer token.");
+  }
+  return ClientTokensSchema.parse(parsed);
+}
+
 export function loadConfig(
   rawEnv: Record<string, string | undefined> = process.env as Record<string, string | undefined>,
   overrides: Partial<AppConfig> = {},
 ): AppConfig {
   const parsed = EnvSchema.parse(rawEnv);
+  const mcpClientTokens = parseClientTokens(parsed.CK_MCP_CLIENT_TOKENS);
   const dataDir = resolveFrom(serverRoot, parsed.CK_DATA_DIR);
   const backupDir = resolveFrom(serverRoot, parsed.CK_BACKUP_DIR);
   const secretIsEphemeral = !parsed.CK_SESSION_SECRET;
@@ -138,8 +158,12 @@ export function loadConfig(
     throw new Error("CK_SESSION_SECRET is required when NODE_ENV=production.");
   }
   const sessionSecret = parsed.CK_SESSION_SECRET ?? crypto.randomBytes(32).toString("hex");
-  if (parsed.CK_MCP_DELEGATE_WORKING_MEMORY === "true" && !parsed.CK_MCP_DEFAULT_CLIENT_ID) {
-    throw new Error("CK_MCP_DEFAULT_CLIENT_ID is required when CK_MCP_DELEGATE_WORKING_MEMORY=true.");
+  if (
+    parsed.CK_MCP_DELEGATE_WORKING_MEMORY === "true" &&
+    !parsed.CK_MCP_DEFAULT_CLIENT_ID &&
+    Object.keys(mcpClientTokens).length === 0
+  ) {
+    throw new Error("CK_MCP_DEFAULT_CLIENT_ID or CK_MCP_CLIENT_TOKENS is required when CK_MCP_DELEGATE_WORKING_MEMORY=true.");
   }
   const oidcFields = [parsed.CK_OIDC_ISSUER, parsed.CK_OIDC_CLIENT_ID, parsed.CK_OIDC_CLIENT_SECRET,
     parsed.CK_OIDC_OWNER_SUBJECT, parsed.CK_OIDC_CALLBACK_URL];
@@ -166,6 +190,7 @@ export function loadConfig(
     host: parsed.CK_HOST,
     sessionSecret,
     mcpToken: parsed.CK_MCP_TOKEN,
+    mcpClientTokens,
     metricsToken: parsed.CK_METRICS_TOKEN,
     mcpDefaultClientId: parsed.CK_MCP_DEFAULT_CLIENT_ID ?? null,
     mcpDelegateWorkingMemory: parsed.CK_MCP_DELEGATE_WORKING_MEMORY === "true",
@@ -203,8 +228,21 @@ export function loadConfig(
     env: parsed.NODE_ENV,
   };
   const config = { ...base, ...overrides };
+  const clientTokenList = Object.values(config.mcpClientTokens);
+  const seenTokens = new Set<string>();
+  for (const token of clientTokenList) {
+    if (seenTokens.has(token)) {
+      throw new Error("CK_MCP_CLIENT_TOKENS tokens must be distinct per clientId.");
+    }
+    seenTokens.add(token);
+    if (token === config.mcpToken || token === config.sessionSecret) {
+      throw new Error("CK_MCP_CLIENT_TOKENS must be independent of CK_MCP_TOKEN and CK_SESSION_SECRET.");
+    }
+  }
   if (config.metricsToken &&
-      (config.metricsToken === config.mcpToken || config.metricsToken === config.sessionSecret)) {
+      (config.metricsToken === config.mcpToken ||
+        config.metricsToken === config.sessionSecret ||
+        seenTokens.has(config.metricsToken))) {
     throw new Error("CK_METRICS_TOKEN must be independent of MCP and session credentials.");
   }
   return config;

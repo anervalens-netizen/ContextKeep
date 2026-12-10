@@ -539,7 +539,7 @@ export const ImportTextInput = z.object({
   /** Free string on purpose: unknown adapters must reach the registry so the
    * refusal is audit-logged (A21); an enum here would 400 before that. */
   adapterId: z.string().min(1).max(64).default("manual"),
-  eventAt: z.string().datetime().nullable().default(null),
+  eventAt: z.iso.datetime({ offset: true }).nullable().default(null),
   authorLabel: z.string().max(200).nullable().default(null),
   /** A1: near-duplicates require explicit confirmation, never silent merge. */
   confirmNearDuplicateOf: z.string().nullable().default(null),

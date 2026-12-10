@@ -29,6 +29,7 @@ import { captureWork } from "../services/capture-work.js";
 import { getBlockerState, resolveBlocker } from "../services/blockers.js";
 import { getContextDelta } from "../services/context-delta.js";
 import { ApiError } from "../lib/errors.js";
+import { normalizeUtcIso } from "../lib/time.js";
 import { durableWrite, atomicWrite, rejectCredentials, toolError, toolResult, sourcePageResult, sourceDiscoveryResult, legacyWriteReplay, safeValue } from "./safety.js";
 import { relationKinds } from "@contextkeep/shared";
 import { MCP_CONTRACT_VERSION, MCP_VERSION, runtimeMetadata } from "./runtime-metadata.js";
@@ -391,7 +392,7 @@ export interface ContextKeepMcpOptions {
   defaultClientId?: string | null;
   delegateWorkingMemory?: boolean;
   buildSha?: string | null;
-  workflowEvents?: WorkflowEvents;
+  workflowEvents?: Pick<WorkflowEvents, "subscribe" | "unsubscribe">;
   webDist?: string;
   preferencesPath?: string;
 }
@@ -434,7 +435,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
         ...(definitions ? {definitions} : {}),
       } as Tool["outputSchema"];
       metadata = { name, description,
-        inputSchema: z.toJSONSchema(schema, { target: "draft-7", reused: "ref" }) as Tool["inputSchema"],
+        inputSchema: z.toJSONSchema(schema, { target: "draft-7", reused: "ref", io: "input" }) as Tool["inputSchema"],
         outputSchema,
         annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && ["delete_record", "confirm_correction", "set_project_lifecycle", "review_records", "edit_record", "update_project", "restore_record"].includes(name), idempotentHint: true, openWorldHint: false } };
       compactToolSchema(metadata.inputSchema);
@@ -587,12 +588,13 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
         return confirmation;
       })();
     }, CorrectionConfirmResult);
+  const IsoDateTime = z.iso.datetime({ offset: true });
   define("add_source", "Import supplied owner text or explicitly attributed agent reports. Preserve authorLabel; agent observations are not owner declarations. No model/URL/filesystem reads or auto-acceptance.",
     z.strictObject({ projectId: ProjectId, text: z.string().trim().min(1).max(64000),
-      title: z.string().max(400).nullable().default(null), authorLabel: z.string().max(200).default("owner via MCP"), eventAt: z.string().datetime().nullable().default(null),
+      title: z.string().max(400).nullable().default(null), authorLabel: z.string().max(200).default("owner via MCP"), eventAt: IsoDateTime.nullable().default(null),
       ...IdentityFields, idempotencyKey: WriteKey }), false, (input) => {
       requireProject(input.projectId);
-      return runDurablyClaimedImport(deps, ImportTextInput.parse({ ...input, adapterId: "manual" }), actorFor(input));
+      return runDurablyClaimedImport(deps, ImportTextInput.parse({ ...input, eventAt: normalizeUtcIso(input.eventAt), adapterId: "manual" }), actorFor(input));
     }, ImportPreviewDto);
   const CheckpointInput = z.strictObject({
     projectLevelIntent: z.literal("project_note").optional().describe("Explicit project history only, excluded from task resume. Otherwise supply taskId."),
@@ -610,7 +612,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       runEvidence: z.strictObject({ runId: z.string().uuid(), runRevision: z.number().int().min(1), externalJobId: z.string().min(1).max(200).nullable() }).optional(),
       outcome: z.string().min(1).max(8000).refine(value => value.trim().length > 0, "Text must not be blank"),
       evidenceText: z.string().min(1).max(64000).refine(value => value.trim().length > 0, "Text must not be blank").nullable().default(null), title: z.string().max(400).nullable().default(null),
-      eventAt: z.string().datetime().nullable().default(null), recordType: RecordType.default("fact"),
+      eventAt: IsoDateTime.nullable().default(null), recordType: RecordType.default("fact"),
       subject: z.string().trim().min(1).max(400).default("working-memory"), checkpoint: CheckpointInput.optional(), clientId: ClientId.optional(), sessionId: SessionId.optional(), idempotencyKey: WriteKey }), false, (input) => {
       if (!options.delegateWorkingMemory) {
         throw new ApiError(409, "working_memory_delegation_disabled", "Working-memory delegation is not configured for this MCP connection.");
@@ -619,7 +621,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       if (!delegatedClientId) {
         throw new ApiError(409, "working_memory_delegation_disabled", "Working-memory delegation requires a stable client identity.");
       }
-      return captureWork(deps, { ...input, progressUpdates: [] }, actorFor({
+      return captureWork(deps, { ...input, eventAt: normalizeUtcIso(input.eventAt), progressUpdates: [] }, actorFor({
         clientId: delegatedClientId, sessionId: input.sessionId ?? "delegated-working-memory", idempotencyKey: input.idempotencyKey,
       }));
     }, CaptureResult);
@@ -628,10 +630,10 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       runEvidence: z.strictObject({ runId: z.string().uuid(), runRevision: z.number().int().min(1), externalJobId: z.string().min(1).max(200).nullable() }).optional(),
       outcome: z.string().min(1).max(8000).refine(value => value.trim().length > 0, "Text must not be blank"),
       evidenceText: z.string().min(1).max(64000).refine(value => value.trim().length > 0, "Text must not be blank").nullable().default(null), title: z.string().max(400).nullable().default(null),
-      eventAt: z.string().datetime().nullable().default(null), recordType: RecordType.default("fact"),
+      eventAt: IsoDateTime.nullable().default(null), recordType: RecordType.default("fact"),
       subject: z.string().trim().min(1).max(400).default("work-capture"),
       progressUpdates: z.array(z.strictObject({ recordId: z.string().uuid(), revision: z.number().int().min(1), taskStatus: TaskStatus })).max(20).default([]),
-      checkpoint: CheckpointInput.optional(), ...RequiredIdentityFields, idempotencyKey: WriteKey }), false, (input) => captureWork(deps, input, actorFor(input)), CaptureResult);
+      checkpoint: CheckpointInput.optional(), ...RequiredIdentityFields, idempotencyKey: WriteKey }), false, (input) => captureWork(deps, { ...input, eventAt: normalizeUtcIso(input.eventAt) }, actorFor(input)), CaptureResult);
   define("list_blockers", "Read blocker pages with exact counts and state/history paging. includeHistory=false omits history. IDs bind checkpoint/index; omission never resolves a blocker.",
     z.strictObject({ projectId: ProjectId, taskId: z.string().uuid().optional(), state: z.enum(["active", "resolved", "all"]).default("all"), includeHistory: z.boolean().default(true), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(50).default(25) }), true,
     (input) => { if (input.taskId) requireTaskScope(deps, input.projectId, input.taskId); return getBlockerState(deps, input.projectId, input); }, BlockerStateResult);
