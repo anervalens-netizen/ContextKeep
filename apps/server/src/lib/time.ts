@@ -22,7 +22,11 @@ export function normalizeUtcIso(value: string | null | undefined): string | null
   if (match) {
     const [, base, fraction, offset] = match;
     const utcWhole = isoOrNull(`${base}${offset}`);
-    if (utcWhole) return fraction ? `${utcWhole.slice(0, 19)}${fraction}Z` : utcWhole;
+    if (utcWhole) {
+      if (!fraction) return utcWhole;
+      const padded = fraction.length < 4 ? fraction.padEnd(4, "0") : fraction;
+      return `${utcWhole.slice(0, 19)}${padded}Z`;
+    }
   }
   return isoOrNull(value);
 }

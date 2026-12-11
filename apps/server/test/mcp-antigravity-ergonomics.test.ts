@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
+import { normalizeUtcIso } from "../src/lib/time.js";
 import { makeTestApp, type TestApp } from "./helpers.js";
 
 const TOKEN_PRIMARY = crypto.randomBytes(32).toString("hex");
@@ -416,5 +417,7 @@ describe("ContextKeep MCP Antigravity ergonomics", () => {
     expect(secondObs.isError).not.toBe(true);
     expect(secondObs.structuredContent.applied).toBe(true);
     expect(secondObs.structuredContent.run.status).toBe("completed");
+    expect(normalizeUtcIso("2026-12-10T22:00:00.12+02:00")).toBe("2026-12-10T20:00:00.120Z");
+    expect(normalizeUtcIso("2026-12-10T22:00:00.000200+02:00")).toBe("2026-12-10T20:00:00.000200Z");
   });
 });
