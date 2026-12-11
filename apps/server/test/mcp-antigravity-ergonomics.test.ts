@@ -323,4 +323,98 @@ describe("ContextKeep MCP Antigravity ergonomics", () => {
       await restarted.close();
     }
   });
+
+  it("preserves sub-millisecond fractional precision when normalizing offset timestamps in observe_run", async () => {
+    const t = await makeTestApp({ mcpToken: TOKEN_PRIMARY });
+    tracked.push(t);
+    const projectRes = await t.post("/api/projects", { name: "Sub-ms offset precision", aliases: [] });
+    expect(projectRes.statusCode).toBe(200);
+    const projectId = projectRes.json<{ id: string }>().id;
+
+    const createdTask = await call(t, TOKEN_PRIMARY, "create_task", {
+      projectId,
+      title: "Sub-ms observe_run ordering",
+      objective: "Preserve sub-millisecond precision across UTC Z and numeric offsets.",
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(createdTask.isError).not.toBe(true);
+    const taskId = createdTask.structuredContent.taskId as string;
+
+    const reserved = await call(t, TOKEN_PRIMARY, "reserve_run", {
+      projectId,
+      taskId,
+      operationKey: "subms-op-1",
+      inputHash: "b".repeat(64),
+      device: "fixture",
+      identity: "owner",
+      criteria: ["Verify sub-ms ordering"],
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(reserved.isError).not.toBe(true);
+    const runId = reserved.structuredContent.run.id as string;
+
+    const begun = await call(t, TOKEN_PRIMARY, "begin_run", {
+      projectId,
+      taskId,
+      runId,
+      revision: reserved.structuredContent.run.revision,
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(begun.isError).not.toBe(true);
+
+    const attached = await call(t, TOKEN_PRIMARY, "attach_run_job", {
+      projectId,
+      taskId,
+      runId,
+      leaseToken: begun.structuredContent.leaseToken,
+      externalJobId: "job-1",
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(attached.isError).not.toBe(true);
+
+    const firstObs = await call(t, TOKEN_PRIMARY, "observe_run", {
+      projectId,
+      taskId,
+      runId,
+      eventKey: "evt-1",
+      externalJobId: "job-1",
+      device: "fixture",
+      identity: "owner",
+      status: "lost",
+      exitCode: null,
+      observedAt: "2026-12-10T20:00:00.000100Z",
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(firstObs.isError).not.toBe(true);
+    expect(firstObs.structuredContent.run.status).toBe("lost");
+
+    const secondObs = await call(t, TOKEN_PRIMARY, "observe_run", {
+      projectId,
+      taskId,
+      runId,
+      eventKey: "evt-2",
+      externalJobId: "job-1",
+      device: "fixture",
+      identity: "owner",
+      status: "completed",
+      exitCode: 0,
+      observedAt: "2026-12-10T22:00:00.000200+02:00",
+      clientId: "antigravity",
+      sessionId: "subms-1",
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(secondObs.isError).not.toBe(true);
+    expect(secondObs.structuredContent.applied).toBe(true);
+    expect(secondObs.structuredContent.run.status).toBe("completed");
+  });
 });

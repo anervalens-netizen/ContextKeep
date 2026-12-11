@@ -9,11 +9,21 @@ export function isoOrNull(value: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** Preserve existing UTC Z timestamps verbatim (including sub-ms precision), while normalizing numeric offsets to UTC. */
+const ISO_OFFSET_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?([+-]\d{2}:\d{2})$/;
+
+/** Preserve existing UTC Z timestamps verbatim (including sub-ms precision),
+ * and normalize numeric-offset timestamps to UTC without losing fractional digits.
+ */
 export function normalizeUtcIso(value: string | null | undefined): string | null {
   if (!value) return null;
   if (value.endsWith("Z")) return value;
   if (value.endsWith("z")) return `${value.slice(0, -1)}Z`;
+  const match = value.match(ISO_OFFSET_RE);
+  if (match) {
+    const [, base, fraction, offset] = match;
+    const utcWhole = isoOrNull(`${base}${offset}`);
+    if (utcWhole) return fraction ? `${utcWhole.slice(0, 19)}${fraction}Z` : utcWhole;
+  }
   return isoOrNull(value);
 }
 
