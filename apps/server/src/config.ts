@@ -1,3 +1,4 @@
+import type { MemoryOptions } from "./services/memory-runtime.js";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,8 @@ export const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.ur
 const emptyToUndef = (v: unknown): unknown => (v === "" ? undefined : v);
 
 const EnvSchema = z.object({
+  CK_MEMORY_AI_PROJECTS: z.string().trim().default(""),
+  CK_MEMORY_AI_MONTHLY_USD: z.coerce.number().min(0).max(10000).default(5),
   CK_SQLITE_SYNCHRONOUS: z.enum(["NORMAL", "FULL"]).optional(),
   CK_DATA_DIR: z.string().min(1).default("./data"),
   CK_PORT: z.coerce.number().int().min(1).max(65535).default(3082),
@@ -67,6 +70,7 @@ const EnvSchema = z.object({
 });
 
 export interface AppConfig {
+  memoryAI?: MemoryOptions;
   sqliteSynchronous: "NORMAL" | "FULL";
   dataDir: string;
   dbPath: string;
@@ -182,7 +186,13 @@ export function loadConfig(
     oidc = { issuer: issuer.href, clientId: parsed.CK_OIDC_CLIENT_ID!, clientSecret: parsed.CK_OIDC_CLIENT_SECRET!,
       ownerSubject: parsed.CK_OIDC_OWNER_SUBJECT!, callbackUrl: callback.href, returnUrl };
   }
+  const projectList = parsed.CK_MEMORY_AI_PROJECTS;
+  const projects = projectList === "*" ? ["*"] :
+    z.array(z.string().uuid()).parse(projectList ? projectList.split(",").map(value => value.trim()) : []);
+  const monthlyMicroUsd = Math.floor(parsed.CK_MEMORY_AI_MONTHLY_USD * 1_000_000);
   const base: AppConfig = {
+    memoryAI: projects.length && monthlyMicroUsd && rawEnv.OPENAI_API_KEY?.trim()
+      ? { projects, monthlyMicroUsd, key: rawEnv.OPENAI_API_KEY.trim() } : undefined,
     sqliteSynchronous: parsed.CK_SQLITE_SYNCHRONOUS ?? (parsed.NODE_ENV === "production" ? "FULL" : "NORMAL"),
     dataDir,
     dbPath: path.join(dataDir, "store.sqlite"),
@@ -245,5 +255,7 @@ export function loadConfig(
         seenTokens.has(config.metricsToken))) {
     throw new Error("CK_METRICS_TOKEN must be independent of MCP and session credentials.");
   }
+  if (config.memoryAI && [config.sessionSecret, config.mcpToken, config.metricsToken, config.oidc?.clientSecret, ...clientTokenList].includes(config.memoryAI.key))
+    throw new Error("The memory provider key must be independent of application credentials.");
   return config;
 }

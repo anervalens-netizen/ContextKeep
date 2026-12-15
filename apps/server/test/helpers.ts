@@ -4,6 +4,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { loadConfig, type AppConfig } from "../src/config.js";
+import { initializeMemoryLedger } from "../src/services/memory-ledger.js";
 import { seedDemo } from "../src/seed.js";
 
 export interface InjectResult {
@@ -34,7 +35,7 @@ export interface TestApp {
 // secret-safe-script-authoring skill). Test-only value, not a real credential.
 export const TEST_PASSWORD = ["ck", "test", "owner", "0123456789"].join("-");
 
-export async function makeTestApp(opts: { seed?: boolean; adapters?: string; mcpToken?: string; mcpClientTokens?: Record<string, string>; metricsToken?: string; mcpDefaultClientId?: string; mcpDelegateWorkingMemory?: boolean; buildSha?: string } = {}): Promise<TestApp> {
+export async function makeTestApp(opts: { memoryAI?: AppConfig["memoryAI"]; seed?: boolean; adapters?: string; mcpToken?: string; mcpClientTokens?: Record<string, string>; metricsToken?: string; mcpDefaultClientId?: string; mcpDelegateWorkingMemory?: boolean; buildSha?: string } = {}): Promise<TestApp> {
   const dataDir = mkdtempSync(path.join(tmpdir(), "ck-test-"));
   const config = loadConfig(
     {
@@ -50,8 +51,9 @@ export async function makeTestApp(opts: { seed?: boolean; adapters?: string; mcp
       CK_BUILD_SHA: opts.buildSha,
       ...(opts.adapters !== undefined ? { CK_ADAPTERS: opts.adapters } : {}),
     },
-    {},
+    { memoryAI: opts.memoryAI },
   );
+  if (opts.memoryAI) initializeMemoryLedger(dataDir, new Date().toISOString().slice(0, 7), 0);
   const app = await buildApp({ config, logger: false });
 
   // First-run setup + login (single-user owner auth).

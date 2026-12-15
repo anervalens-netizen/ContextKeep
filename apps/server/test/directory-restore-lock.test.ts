@@ -132,6 +132,88 @@ function makeSnapshot(root: string, backup: string, releaseName: string) {
 describe.skipIf(process.platform !== "linux")(
   "directory ownership during restore",
   () => {
+    it.each([false, true])(
+      "preserves the current cost ledger through rollback and honors hardWipe=%s on success",
+      async (hardWipe) => {
+        const t = await fixture();
+        t.handle.sqlite.close();
+        const costs = path.join(t.dataDir, "memory-cost");
+        const ledger = path.join(costs, "usage.sqlite");
+        const sibling = path.join(t.dataDir, "memory-cost-old");
+        try {
+          fs.mkdirSync(costs, { mode: 0o700 });
+          fs.mkdirSync(sibling);
+          const db = new Database(ledger);
+          try {
+            db.exec(
+              "CREATE TABLE costs (month TEXT PRIMARY KEY, held INTEGER, used INTEGER); INSERT INTO costs VALUES ('2026-01', 42, 123);",
+            );
+          } finally {
+            db.close();
+          }
+          const before = fs.readFileSync(ledger);
+          const rename = fs.renameSync.bind(fs);
+          let ledgerInPlace = false;
+          const spy = vi
+            .spyOn(fs, "renameSync")
+            .mockImplementation((from, to) => {
+              if (
+                String(to) === t.file &&
+                String(from).includes(".restore-stage-")
+              ) {
+                ledgerInPlace = fs.existsSync(ledger);
+                throw new Error("injected ledger promotion failure");
+              }
+              rename(from, to);
+            });
+          try {
+            expect(() => restore(t.dataDir, t.backup, hardWipe)).toThrow(
+              "injected ledger promotion failure",
+            );
+          } finally {
+            spy.mockRestore();
+          }
+          expect(ledgerInPlace).toBe(!hardWipe);
+          expect(fs.readFileSync(ledger)).toEqual(before);
+          const result = restore(t.dataDir, t.backup, hardWipe);
+          expect(fs.existsSync(sibling)).toBe(false);
+          if (hardWipe) {
+            expect(result.trashDir).toBeNull();
+            expect(fs.existsSync(costs)).toBe(false);
+          } else {
+            expect(fs.readFileSync(ledger)).toEqual(before);
+            expect(
+              fs.existsSync(path.join(result.trashDir!, "memory-cost")),
+            ).toBe(false);
+          }
+        } finally {
+          fs.rmSync(t.root, { recursive: true, force: true });
+        }
+      },
+    );
+
+    it("does not preserve or follow a symlink named memory-cost", async () => {
+      const t = await fixture();
+      t.handle.sqlite.close();
+      try {
+        const external = path.join(t.root, "external");
+        const alias = path.join(t.dataDir, "memory-cost");
+        fs.mkdirSync(external);
+        fs.writeFileSync(path.join(external, "usage.sqlite"), "unchanged");
+        fs.symlinkSync(external, alias, "dir");
+        const result = restore(t.dataDir, t.backup);
+        expect(fs.lstatSync(alias, { throwIfNoEntry: false })).toBeUndefined();
+        expect(
+          fs.readlinkSync(path.join(result.trashDir!, "memory-cost")),
+        ).toBe(external);
+        expect(
+          fs.readFileSync(path.join(external, "usage.sqlite"), "utf8"),
+        ).toBe("unchanged");
+      } finally {
+        fs.rmSync(t.root, { recursive: true, force: true });
+      }
+    });
+
     it("refuses checkpointed-empty WAL through directory and database symlink aliases until every handle closes", async () => {
       const t = await fixture();
       let second: DbHandle | undefined;

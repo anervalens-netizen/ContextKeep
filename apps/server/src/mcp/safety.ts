@@ -136,9 +136,10 @@ export function toolError(error: unknown, secrets: string[]): CallToolResult {
       const transientStatus = error.status === 429 || error.status === 502 || error.status === 503 || error.status === 504;
       const retryable =
         error.code === "idempotency_in_progress" ||
-        transientStatus;
+        (transientStatus && !error.code.startsWith("memory_analysis_"));
       const nextAction =
-        ["idempotency_outcome_unknown", "idempotency_result_expired", "idempotency_result_unavailable"].includes(error.code) ? "reconcile_state_before_retry"
+        error.code.startsWith("memory_ai_") || error.code.startsWith("memory_analysis_") ? "use_resume_task_or_local_search"
+        : ["idempotency_outcome_unknown", "idempotency_result_expired", "idempotency_result_unavailable"].includes(error.code) ? "reconcile_state_before_retry"
         : error.code === "idempotency_in_progress" ? "retry_same_event_later"
         : error.code === "credential_detected" ? "remove_credentials"
         : error.code === "task_revision_conflict" || error.code === "task_progress_conflict" ? "resume_task_and_reconcile"

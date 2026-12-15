@@ -1,3 +1,5 @@
+import type { MemoryRuntime } from "./memory-runtime.js";
+import { hybridPlan } from "./memory-hybrid.js";
 import {
   recordEvidenceVersion,
   recordEvidenceVersions,
@@ -1243,14 +1245,12 @@ export class ContextKeepMemoryService {
     return this.searchContextSnapshot(projectId, input, redactForMcp, secrets);
   }
 
-  private searchContextSnapshot(
+  private searchOptions(
     projectId: string | null,
     input: Parameters<ContextKeepMemoryService["searchContext"]>[1],
-    redactForMcp: ((value: unknown) => unknown) | undefined,
-    secrets: string[],
-  ) {
+  ): Parameters<typeof search>[1] {
     const limit = clamp(input.limit, 10, MAX_SEARCH_RECORDS);
-    const result = search(this.deps, {
+    return {
       q: input.q,
       mode: "canonical",
       hydrateEvidence: input.representation !== "cards",
@@ -1264,7 +1264,53 @@ export class ContextKeepMemoryService {
       recordedTo: input.recordedTo,
       includeHistorical: input.includeHistorical === true,
       limit,
-    });
+    };
+  }
+
+  async assistedSearch(
+    context: MemoryToolRunContext,
+    input: Parameters<ContextKeepMemoryService["searchContext"]>[1] & { localOnly?: boolean },
+    redact: (value: unknown) => unknown,
+    secrets: string[],
+    runtime?: MemoryRuntime,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    const local = () => this.searchContext(context, input, redact, secrets);
+    const projectId = this.projectId(context, input.projectId, false);
+    if (!runtime || !projectId || !runtime.enabled(projectId) || input.localOnly ||
+        input.match === "phrase" || input.includeHistorical) return local();
+    const version = this.deps.db.select({
+      canonical: projects.contentVersion, working: projects.workingMemoryVersion,
+    }).from(projects).where(eq(projects.id, projectId)).get();
+    if (!version) return local();
+    try {
+      return await runtime.run("search", projectId, signal, async ai => {
+        const plan = await hybridPlan(
+          this.deps, this.searchOptions(projectId, input), ai,
+          runtime.cache(projectId, JSON.stringify(version)), runtime.sanitize,
+        );
+        signal?.throwIfAborted();
+        return this.deps.sqlite.transaction(() =>
+          this.searchContextSnapshot(projectId, input, redact, secrets, plan),
+        )();
+      });
+    } catch {
+      // Re-read the current local snapshot even when only the provider timed out.
+      // Scope and budget violations remain enforced on this path as well.
+      signal?.throwIfAborted();
+      return local();
+    }
+  }
+
+  private searchContextSnapshot(
+    projectId: string | null,
+    input: Parameters<ContextKeepMemoryService["searchContext"]>[1],
+    redactForMcp: ((value: unknown) => unknown) | undefined,
+    secrets: string[],
+    materialize?: () => ReturnType<typeof search>,
+  ) {
+    const limit = clamp(input.limit, 10, MAX_SEARCH_RECORDS);
+    const result = materialize ? materialize() : search(this.deps, this.searchOptions(projectId, input));
     const versions =
       input.representation === "cards"
         ? recordEvidenceVersions(

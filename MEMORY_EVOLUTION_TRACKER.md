@@ -46,11 +46,17 @@ This is protocol publication, not a new retrieval experiment; no ME item or
 runtime verification status is advanced by the source change. Exact release
 qualification, review and installed probes remain in the private evidence ledger.
 
-## Current inventory — 2026-11-27
+## ME-39 scoped assistance source candidate
 
-**50 items — 27 VERIFIED, 1 DONE, 1 IMPLEMENTED, 5 IN_PROGRESS,
-10 PLANNED, 6 GATED.** The [item index](#item-index) is the source for this
-count. ME-07, ME-17, ME-27, ME-45 and ME-48 are in progress. ME-11 is verified on
+[Optional MCP assistance](docs/mcp/openai-memory.md) integrates embeddings,
+Decisions and Responses. The bounded retrieval and advisory paths have synthetic
+coverage. Private relevance, cost and installed client evidence remain separate.
+
+## Current inventory
+
+**50 items — 27 VERIFIED, 1 DONE, 1 IMPLEMENTED, 6 IN_PROGRESS,
+10 PLANNED, 5 GATED.** The [item index](#item-index) is the source for this
+count. ME-07, ME-17, ME-27, ME-39, ME-45 and ME-48 are in progress. ME-11 is verified on
 the installed MCP connector. ME-12 has verified record and source paging
 and retains the freshness-reference acceptance requirement.
 
@@ -364,7 +370,7 @@ only by an unanswered use case. These are priorities, not incident severities.
 | [ME-36](#me-36) | Test thematic summaries with atomic refresh watermarks | GATED | P2 | W5 | Knowledge | ME-03, ME-30, ME-33, ME-49 |
 | [ME-37](#me-37) | Test conservative consolidation proposals | GATED | P2 | W5 | Knowledge | ME-03, ME-19, ME-22, ME-23, ME-34, ME-49 |
 | [ME-38](#me-38) | Test portable derived context for coding agents | GATED | P2 | W5 | Knowledge | ME-03, ME-23, ME-33, ME-49 |
-| [ME-39](#me-39) | Compare API embeddings, fusion and optional reranking | GATED | P2 | W6 | Retrieval | ME-03, ME-06, ME-14, ME-15, ME-17, ME-49 |
+| [ME-39](#me-39) | Compare API embeddings, fusion and optional reranking | IN_PROGRESS | P2 | W6 | Retrieval | ME-03, ME-06, ME-14, ME-15, ME-17, ME-49 |
 | [ME-40](#me-40) | Decide whether a temporal graph is justified | GATED | P3 | W6 | Knowledge | ME-03, ME-32, ME-49 |
 | [ME-41](#me-41) | Maintain client and host compatibility | VERIFIED | P1 | W7 | Integration | ME-03 |
 | [ME-42](#me-42) | Plan and qualify each staged rollout | VERIFIED | P0 | W7 | Maintainer | ME-03 |
@@ -1059,13 +1065,12 @@ Dependencies: ME-03, ME-23, ME-33, ME-49 · Validation: [V-38](docs/plans/2026-1
 ### ME-39
 
 **Compare API embeddings, fusion and optional reranking**\
-Status: **GATED** · Priority: P2 · Wave: W6 · Owner role: Retrieval\
+Status: **IN_PROGRESS** · Priority: P2 · Wave: W6 · Owner role: Retrieval\
 Dependencies: ME-03, ME-06, ME-14, ME-15, ME-17, ME-49 · Validation: [V-39](docs/plans/2026-11-16-memory-evolution/VALIDATION.md#v-39)
 
-- [ ] Scope: Proceed only for material held-out misses after lexical/currentness fixes. Compare API embeddings plus lexical fusion and optional bounded reranking using a versioned derived index.
+- [x] Scope: Add optional bounded lexical and semantic fusion with versioned derived vectors and advisory task analysis. Keep the existing held-out acceptance gate.
 - [ ] Acceptance: Benefit, latency, reads and actual API cost justify complexity; scope/provenance/abstention do not regress; timeout/stale/delete/redact paths and lexical fallback pass; otherwise stop.
-- [ ] Evidence: pending. Add exact PR/commit, acceptance result and applicable release
-  or experiment disposition; retain private details in ContextKeep.
+- [ ] Evidence: V-39 synthetic coverage in memory-{openai,hybrid,analysis,runtime}.test.ts. Keep private evaluation and release receipts in ContextKeep.
 
 ### ME-40
 
