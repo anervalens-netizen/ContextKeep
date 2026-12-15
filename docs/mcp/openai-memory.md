@@ -88,6 +88,16 @@ available. Before recovery, stop paid use and reconcile current usage including
 pending requests. Never roll back to an older allowance. If the total cannot
 be established, keep assistance disabled for the remainder of the UTC month.
 
+An open failure reports `memory_ai_ledger_unavailable` and the metric outcome
+`ledger_unavailable`. Check the directory, permissions, format and integrity
+before attempting recovery. A valid ledger that denies a reservation reports
+`memory_ai_budget`. An unversioned development ledger cannot be reused directly.
+Stop the service, preserve the entire original directory separately and verify
+its backup. Reconcile this UTC month's used and held charges with provider
+receipts, including usage since the backup. Move the old directory aside
+without overwriting it, then use the initialization command with the reconciled
+amount. Verify that the remaining allowance is correct before enabling use.
+
 No network request holds a database transaction open. Limit concurrent work to
 four operations. Search has a six-second deadline and analysis has twenty
 seconds. Check `ck_memory_ai_operations_total` and

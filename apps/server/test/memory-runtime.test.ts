@@ -168,7 +168,7 @@ describe("OpenAI memory policy, accounting and end-to-end MCP", () => {
     const month = new Date().toISOString().slice(0, 7);
     const file = path.join(dir, "memory-cost", "usage.sqlite");
     const a = new MemoryBudget(dir, 1000);
-    expect(() => a.interaction()(1)).toThrow("budget");
+    expect(() => a.interaction()(1)).toThrow("ledger_unavailable");
     expect(() => initializeMemoryLedger(dir, "2000-01", 0)).toThrow();
     expect(() => initializeMemoryLedger(dir, month, -1)).toThrow();
     initializeMemoryLedger(dir, month, 997);
@@ -178,10 +178,10 @@ describe("OpenAI memory policy, accounting and end-to-end MCP", () => {
     a.close();
     const duplicate = path.join(dir, "link");
     linkSync(file, duplicate);
-    expect(() => a.interaction()(1)).toThrow("budget");
+    expect(() => a.interaction()(1)).toThrow("ledger_unavailable");
     rmSync(duplicate);
     truncateSync(file);
-    expect(() => a.interaction()(1)).toThrow("budget");
+    expect(() => a.interaction()(1)).toThrow("ledger_unavailable");
   });
   it("keeps local search on a fresh restore without a ledger and never contacts the provider", async () => {
     const { call, args, t, projectId, taskId } = await fixture();
@@ -195,6 +195,21 @@ describe("OpenAI memory policy, accounting and end-to-end MCP", () => {
     });
     expect(expected.records).toHaveLength(1);
     expect(await call("search_context", input)).toEqual(expected);
+    expect(
+      (await call("analyze_memory", { projectId, taskId })).error.code,
+    ).toBe("memory_ai_ledger_unavailable");
+    expect(request).not.toHaveBeenCalled();
+  });
+  it("distinguishes a reconciled but exhausted allowance from a missing ledger", async () => {
+    const { call, t, projectId, taskId } = await fixture();
+    rmSync(path.join(t.dataDir, "memory-cost"), { recursive: true });
+    initializeMemoryLedger(
+      t.dataDir,
+      new Date().toISOString().slice(0, 7),
+      settings.monthlyMicroUsd,
+    );
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
     expect(
       (await call("analyze_memory", { projectId, taskId })).error.code,
     ).toBe("memory_ai_budget");

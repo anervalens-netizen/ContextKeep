@@ -62,7 +62,7 @@ export class MemoryBudget {
       try {
         this.db = openMemoryLedger(this.dataDir);
       } catch {
-        throw new MemoryAIError("budget");
+        throw new MemoryAIError("ledger_unavailable");
       }
     }
     return this.db;
@@ -235,6 +235,8 @@ export class MemoryRuntime {
       }
       if (cancellation?.aborted || this.stop.signal.aborted)
         throw fail("cancelled");
+      if (error instanceof MemoryAIError && error.code === "ledger_unavailable")
+        throw fail("ledger_unavailable");
       if (error instanceof MemoryAIError && error.code === "budget")
         throw fail("budget");
       if (error instanceof MemoryAIError && error.code === "invalid_input")
