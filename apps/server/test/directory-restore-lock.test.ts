@@ -154,13 +154,18 @@ describe.skipIf(process.platform !== "linux")(
           const before = fs.readFileSync(ledger);
           const rename = fs.renameSync.bind(fs);
           let ledgerInPlace = false;
-          const spy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
-            if (String(to) === t.file && String(from).includes(".restore-stage-")) {
-              ledgerInPlace = fs.existsSync(ledger);
-              throw new Error("injected ledger promotion failure");
-            }
-            rename(from, to);
-          });
+          const spy = vi
+            .spyOn(fs, "renameSync")
+            .mockImplementation((from, to) => {
+              if (
+                String(to) === t.file &&
+                String(from).includes(".restore-stage-")
+              ) {
+                ledgerInPlace = fs.existsSync(ledger);
+                throw new Error("injected ledger promotion failure");
+              }
+              rename(from, to);
+            });
           try {
             expect(() => restore(t.dataDir, t.backup, hardWipe)).toThrow(
               "injected ledger promotion failure",
@@ -177,7 +182,9 @@ describe.skipIf(process.platform !== "linux")(
             expect(fs.existsSync(costs)).toBe(false);
           } else {
             expect(fs.readFileSync(ledger)).toEqual(before);
-            expect(fs.existsSync(path.join(result.trashDir!, "memory-cost"))).toBe(false);
+            expect(
+              fs.existsSync(path.join(result.trashDir!, "memory-cost")),
+            ).toBe(false);
           }
         } finally {
           fs.rmSync(t.root, { recursive: true, force: true });
@@ -196,8 +203,12 @@ describe.skipIf(process.platform !== "linux")(
         fs.symlinkSync(external, alias, "dir");
         const result = restore(t.dataDir, t.backup);
         expect(fs.lstatSync(alias, { throwIfNoEntry: false })).toBeUndefined();
-        expect(fs.readlinkSync(path.join(result.trashDir!, "memory-cost"))).toBe(external);
-        expect(fs.readFileSync(path.join(external, "usage.sqlite"), "utf8")).toBe("unchanged");
+        expect(
+          fs.readlinkSync(path.join(result.trashDir!, "memory-cost")),
+        ).toBe(external);
+        expect(
+          fs.readFileSync(path.join(external, "usage.sqlite"), "utf8"),
+        ).toBe("unchanged");
       } finally {
         fs.rmSync(t.root, { recursive: true, force: true });
       }
