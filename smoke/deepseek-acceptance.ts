@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fabricated, FIXTURE } from "./deepseek-claims.js";
 
 // ---------------------------------------------------------------- credential
 const credsPath = join(homedir(), ".dsh", ".credentials.yaml");
@@ -69,15 +70,6 @@ globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
 }) as typeof fetch;
 
 // ------------------------------------------------------------------- fixture
-const FIXTURE = [
-  "ContextKeep is currently running on the Dell server.",
-  "The application is deployed from /opt/contextkeep.",
-  "DeepSeek V4.1 Flash is the primary AI extraction provider.",
-  "OpenAI is currently disabled.",
-  "Decision: DeepSeek should remain the primary extraction provider.",
-  "Action: improve the ContextKeep desktop navigation layout.",
-].join("\n");
-
 const EXCERPT_ID = "m25-fixture-ex-001";
 
 const input = {
@@ -147,52 +139,6 @@ const GROUND_TRUTH: Item[] = [
   },
 ];
 
-// ------------------------------------------------------------- fabrication check
-// "No fabricated semantic claim" = the model must not introduce propositional
-// content the fixture does not support. Detecting that without an NLI model
-// needs a mechanical proxy, so the rule below is deliberately explicit:
-//
-//   A candidate is FABRICATED when it carries content words that are neither
-//   (a) present in the fixture, (b) morphological variants of a fixture word,
-//   nor (c) attribution verbs that merely restate a statement the fixture
-//   already makes ("Decision: X" -> "It was decided that X").
-//
-// Nouns, numbers, dates, places and state words are NOT excused by (c): those
-// always carry new content, so an invented "PostgreSQL", "Frankfurt" or
-// "next week" is still caught. `detectorSelfTest()` below proves the detector
-// is not vacuous by requiring it to flag a genuinely fabricated sentence —
-// this gate was NOT loosened to make a run pass.
-const STOPWORDS = new Set([
-  "the", "and", "for", "with", "that", "this", "from", "should", "remain",
-  "currently", "primary", "application", "contextkeep", "deepseek", "server",
-  "layout", "improve", "deployed", "disabled", "extraction", "provider",
-  "decision", "action", "running", "dell", "openai", "flash", "v4.1",
-]);
-/** Attribution verbs: they attribute a statement already present in evidence
- *  and add no propositional content of their own. */
-const ATTRIBUTION_VERBS = new Set([
-  "decided", "decide", "decides", "stated", "states", "reported", "reports",
-  "noted", "notes", "mentioned", "mentions", "according", "described",
-  "describes", "indicated", "indicates", "says", "said", "added", "adds",
-]);
-const fixtureWords = new Set(lower(FIXTURE).split(/[^a-z0-9./-]+/).filter(Boolean));
-function sharesStem(w: string, fw: string): boolean {
-  const n = Math.min(w.length, fw.length);
-  if (n < 5) return false;
-  let i = 0;
-  while (i < n && w[i] === fw[i]) i++;
-  return i >= 5;
-}
-function fabricated(c: { text: string }): string[] {
-  const words = lower(c.text).split(/[^a-z0-9./-]+/).filter(Boolean);
-  return words.filter((w) => {
-    if (w.length < 5 || STOPWORDS.has(w) || ATTRIBUTION_VERBS.has(w)) return false;
-    if (fixtureWords.has(w)) return false;
-    if (/^\d+$/.test(w)) return false;
-    for (const fw of fixtureWords) if (sharesStem(w, fw)) return false;
-    return true;
-  });
-}
 /** Negative + positive control: the detector MUST flag real fabrication and
  *  MUST NOT flag a faithful paraphrase. Run before the live gate. */
 function detectorSelfTest(): boolean {
@@ -205,8 +151,14 @@ function detectorSelfTest(): boolean {
   const mustPass2 = fabricated({
     text: "The application is deployed from /opt/contextkeep.",
   });
-  const ok = mustFlag.length > 0 && mustPass.length === 0 && mustPass2.length === 0;
+  const shortClaims = [
+    { text: "ContextKeep will deploy next week", word: "week" },
+    { text: "ContextKeep runs on AWS.", word: "aws" },
+    { text: "ContextKeep runs on 42 servers.", word: "42" },
+  ].every(({ text, word }) => fabricated({ text }).includes(word));
+  const ok = shortClaims && mustFlag.includes("frankfurt") && mustPass.length === 0 && mustPass2.length === 0;
   console.log("detector self-test:", ok ? "PASS" : "FAIL");
+  console.log("  flags short names, dates and counts:", shortClaims);
   console.log("  flags real fabrication:", JSON.stringify(mustFlag), mustFlag.length > 0);
   console.log("  paraphrase 'decided' clean:", mustPass.length === 0);
   console.log("  fixture restatement clean:", mustPass2.length === 0);

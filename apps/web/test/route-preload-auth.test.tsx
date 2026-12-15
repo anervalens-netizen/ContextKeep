@@ -121,9 +121,51 @@ describe("public route code preloading with the existing auth gate", () => {
   });
 });
 
+it.each([
+  ["/api/auth/login", "POST", "invalid_credentials", "Wrong password."],
+  ["/api/auth/oidc/callback?state=example", "GET", "oidc_invalid_response", "Start again."],
+])("preserves the public authentication error from %s without expiring a session", async (url, method, code, message) => {
+  const unauthorized = vi.fn();
+  window.addEventListener("ck:unauthorized", unauthorized);
+  try {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code, message } }), { status: 401 }));
+    await expect(apiFetch(url, { method, noQueue: true, body: method === "POST" ? {} : undefined }))
+      .rejects.toMatchObject({ status: 401, code, message });
+    expect(unauthorized).not.toHaveBeenCalled();
+    fetchMock.mockImplementation(async (_url, init) => dataResponse(init));
+    await expect(apiFetch("/api/projects")).resolves.toMatchObject({ message: "Authenticated page data" });
+  } finally {
+    window.removeEventListener("ck:unauthorized", unauthorized);
+  }
+});
+
+it("keeps the session-expiry event for an authenticated logout request", async () => {
+  const unauthorized = vi.fn();
+  window.addEventListener("ck:unauthorized", unauthorized, { once: true });
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await expect(apiFetch("/api/auth/logout", { method: "POST", noQueue: true }))
+    .rejects.toMatchObject({ status: 401, code: "unauthorized" });
+  expect(unauthorized).toHaveBeenCalledOnce();
+});
+
+it("keeps rejected sign-in attempts out of offline delivery and preserves an existing pause", async () => {
+  setPrivateReadsPausedForAuthTransition(true);
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+    error: { code: "invalid_credentials", message: "Wrong password." },
+  }), { status: 401 }));
+  await expect(apiFetch("/api/auth/login", { method: "POST", body: {} }))
+    .rejects.toMatchObject({ status: 401, code: "invalid_credentials" });
+  expect(new Headers(fetchMock.mock.calls[0]![1]?.headers).has("idempotency-key")).toBe(false);
+  await expect(apiFetch("/api/projects")).rejects.toMatchObject({ name: "CallerAbortedError" });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it("pauses private network reads after a 401 until a verified authentication transition releases them", async () => {
+  const unauthorized = vi.fn();
+  window.addEventListener("ck:unauthorized", unauthorized, { once: true });
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "unauthorized" } }), { status: 401 }));
   await expect(apiFetch("/api/projects")).rejects.toMatchObject({ status: 401 });
+  expect(unauthorized).toHaveBeenCalledOnce();
   await expect(apiFetch("/api/projects")).rejects.toMatchObject({ name: "CallerAbortedError" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
   setPrivateReadsPausedForAuthTransition(false);
