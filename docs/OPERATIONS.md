@@ -48,10 +48,25 @@ extracting that member into a protected location, reviewing it, and passing
 it deliberately to the backup/restore command. It is not a public config or
 a license to overwrite installed operational scripts. A runtime kit may live
 in a separate configured directory; the manifest reference and matching
-release are still required for restore. Runtime kits are retained without
-automatic deletion. Snapshot retention is unchanged: 96 recent snapshots plus
-30 daily snapshots; older timestamped snapshots outside that existing policy
-are pruned. This release introduces no additional cleanup policy.
+release are still required for restore.
+
+The base primary and standby policy keeps the latest 96 snapshots and the
+latest snapshot from each of the 30 most recent days with backups. These sets
+can overlap. Before deleting any expired snapshot or collecting unused kits,
+each host checks the names and types of all retained archive members. It
+requires one regular database and manifest per snapshot, verifies the database
+SHA-256 and validates the release name and count fields. It checks SHA-256 once
+per distinct referenced runtime kit. A failed check stops deletion. SQLite
+integrity checks and comparisons of actual row counts still belong to recovery
+verification. The daily marker only defers collection of unreferenced kits.
+Kits newer than the latest retained snapshot modification time are also spared.
+
+Whenever a snapshot expires or the daily sweep is due, budget one sequential
+read of the retained gzip archives and distinct referenced kits on each host.
+CPU work includes decompression and hashing every uncompressed database and
+every distinct kit. Validation streams the database without writing temporary
+copies. Measure this cost with representative synthetic sizes before enabling
+the schedule.
 
 Adoption is an operator change: create and review the private profile, run a
 synthetic dry-run, then update the installed service arguments deliberately.

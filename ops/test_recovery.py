@@ -3,6 +3,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import re
@@ -265,6 +266,55 @@ class BackupWorkflowTests(unittest.TestCase):
         self.assertIn('Retention failed',self.status()['copies']['dell']['error'])
         self.assertTrue(self.status()['publication']['dell']['ok'])
         self.assertEqual(json.loads((self.remote/'status.json').read_text()),self.status())
+
+    def test_transfer_errors_do_not_publish_private_command_arguments(self):
+        for stage in ("copy","prune","publication"):
+            with self.subTest(stage=stage):
+                self.now+=dt.timedelta(minutes=15)
+                original=self.runner
+                def runner(args,**kwargs):
+                    fail=(stage=="copy" and args[0]=="rsync" and not args[-2].endswith("status.json") or
+                          stage=="prune" and args[0]=="ssh" and args[-1]=="python3 -" or
+                          stage=="publication" and args[0]=="rsync" and args[-2].endswith("status.json"))
+                    if fail:raise RuntimeError("sensitive-command-target")
+                    return original(args,**kwargs)
+                out=io.StringIO()
+                with mock.patch.object(self,"runner",side_effect=runner),contextlib.redirect_stdout(out),self.assertRaises(SystemExit) as failure:
+                    self.invoke()
+                self.assertEqual(failure.exception.code,1)
+                self.assertNotIn("sensitive-command-target",out.getvalue())
+                for root in (self.base,self.nas,self.remote):
+                    self.assertNotIn("sensitive-command-target",(root/"status.json").read_text())
+                self.assertFalse(self.status()["copies"]["dell"]["ok"])
+
+    def test_primary_retention_failure_is_published_without_running_standby_retention(self):
+        for root in (self.remote,self.nas):
+            put(root/'status.json',json.dumps({'copies':{'server':{'ok':True}}}))
+        original_prune=backup.prune
+        original_write=backup.write
+        published=[]
+        def prune(root,**kwargs):
+            if root==self.base:raise ValueError('synthetic private diagnostic')
+            return original_prune(root,**kwargs)
+        def write(file,value):
+            if file==self.base/'status.json':published.append(value['copies']['server']['ok'])
+            return original_write(file,value)
+        output=io.StringIO()
+        with mock.patch.object(backup,'prune',prune),mock.patch.object(backup,'write',write),contextlib.redirect_stdout(output),self.assertRaises(SystemExit) as failure:
+            self.invoke()
+        self.assertEqual(failure.exception.code,1)
+        self.assertFalse(any(args[0]=='ssh' and args[-1]=='python3 -' for args in self.calls))
+        self.assertTrue(published)
+        self.assertFalse(any(published))
+        status=self.status()
+        self.assertFalse(status['copies']['server']['ok'])
+        self.assertEqual(status['copies']['server']['error'],'Retention failed')
+        self.assertFalse(json.loads(output.getvalue())['copies']['server'])
+        self.assertNotIn('synthetic private diagnostic',output.getvalue()+json.dumps(status))
+        for target,root in [('dell',self.remote),('nas',self.nas)]:
+            self.assertTrue(status['copies'][target]['ok'])
+            self.assertTrue(status['publication'][target]['ok'])
+            self.assertEqual(json.loads((root/'status.json').read_text()),status)
 
     def test_node_selection_uses_running_service_not_usr_bin_default(self):
         proc=self.root/'proc'
@@ -995,13 +1045,24 @@ class RuntimeDataIdentityTests(unittest.TestCase):
 retention=load('contextkeep-minimal-retention')
 
 class RetentionIntegrityTests(unittest.TestCase):
+    def write_members(self, path, members):
+        with tarfile.open(path,"w:gz") as out:
+            for name,data in members:
+                member=tarfile.TarInfo(name);member.size=len(data);out.addfile(member,io.BytesIO(data))
+
+    def snapshot(self, path, kit, *, duplicate_manifest=False):
+        manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,
+                  "runtime_sha256":retention.digest(kit),"release":"fixture",
+                  "counts":{"projects":1,"records":2,"sources":3}}
+        members=[("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]
+        if duplicate_manifest:members.append(members[-1])
+        self.write_members(path,members)
+        return manifest
+
     def fixture(self, root, runtime):
         runtime.mkdir(); kit=runtime/"runtime-fixture.tar.gz";kit.write_bytes(b"runtime")
         for i in range(6):
-            manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,"runtime_sha256":retention.digest(kit)}
-            with tarfile.open(root/("snapshot-20261008T12%02d00Z.tar.gz"%i),"w:gz") as out:
-                for name,data in [("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]:
-                    member=tarfile.TarInfo(name);member.size=len(data);out.addfile(member,io.BytesIO(data))
+            self.snapshot(root/("snapshot-20261008T12%02d00Z.tar.gz"%i),kit)
         return kit
     def test_separate_runtime_root_and_dry_run(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1018,6 +1079,84 @@ class RetentionIntegrityTests(unittest.TestCase):
             root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime);kit.write_bytes(b"corrupt")
             with self.assertRaises(ValueError):retention.prune_root(root,runtime_root=runtime)
             self.assertEqual(len(list(root.glob("snapshot-*"))),6)
+    def test_snapshot_pruning_checks_retained_kits_even_after_a_recent_sweep(self):
+        for recent in (False, True):
+            with self.subTest(recent=recent), tempfile.TemporaryDirectory() as d:
+                root=P(d);runtime=root/"kits";runtime.mkdir()
+                old_kit=runtime/"runtime-old.tar.gz";old_kit.write_bytes(b"previous")
+                old=root/"snapshot-20261008T120000Z.tar.gz"
+                self.snapshot(old,old_kit)
+                previous=old.read_bytes()
+                kit=runtime/"runtime-current.tar.gz";kit.write_bytes(b"current")
+                sample=root/"snapshot-20261008T130000Z.tar.gz"
+                self.snapshot(sample,kit)
+                for i in range(1,96):
+                    shutil.copyfile(sample,root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
+                marker=root/".runtime-prune-last"
+                if recent:marker.touch()
+                for fault in ("corrupt","missing","duplicate_manifest"):
+                    with self.subTest(fault=fault):
+                        if fault=="corrupt":kit.write_bytes(b"corrupt")
+                        elif fault=="missing":kit.unlink()
+                        else:
+                            kit.write_bytes(b"current")
+                            self.snapshot(sample,kit,duplicate_manifest=True)
+                        with self.assertRaises(ValueError):
+                            backup.prune(root,runtime_root=runtime)
+                        self.assertEqual(old.read_bytes(),previous)
+                        self.assertEqual(old_kit.read_bytes(),b"previous")
+                        self.assertEqual(len(list(root.glob("snapshot-*"))),97)
+                        self.assertEqual(marker.exists(),recent)
+                self.snapshot(sample,kit)
+                with mock.patch.object(hashlib,"file_digest",wraps=hashlib.file_digest) as digest:
+                    backup.prune(root,runtime_root=runtime)
+                    self.assertEqual(digest.call_count,1)
+                self.assertFalse(old.exists())
+                self.assertEqual(old_kit.exists(),recent)
+                self.assertTrue(kit.exists())
+                self.assertEqual(len(list(root.glob("snapshot-*"))),96)
+                with mock.patch.object(tarfile,"open",side_effect=AssertionError("unexpected archive read")):
+                    backup.prune(root,runtime_root=runtime)
+
+    def test_replica_checks_daily_snapshots_outside_recent_window_before_deletion(self):
+        # Exercise the same self-contained function sent to the standby.
+        remote={}
+        exec("from pathlib import Path\n"+inspect.getsource(backup.prune),remote)
+        with tempfile.TemporaryDirectory() as d:
+            root=P(d)
+            kit=root/"runtime-fixture.tar.gz";kit.write_bytes(b"runtime")
+            old=root/"snapshot-20261008T120000Z.tar.gz"
+            manifest=self.snapshot(old,kit)
+            previous=old.read_bytes()
+            for i in range(96):
+                shutil.copyfile(old,root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
+            daily=root/"snapshot-20261007T130000Z.tar.gz"
+            (root/".runtime-prune-last").touch()
+            store=("store.sqlite",b"database")
+            def meta(value):return ("manifest.json",json.dumps(value).encode())
+            valid=meta(manifest)
+            for fault,members in [
+                ("missing database",[valid]),
+                ("database hash mismatch",[valid,("store.sqlite",b"changed")]),
+                ("duplicate database",[store,valid,store]),
+                ("aliased manifest",[store,valid,("./manifest.json",valid[1])]),
+                ("unsafe auxiliary path",[store,valid,("../extra",b"unsafe")]),
+                ("missing counts",[store,meta({k:v for k,v in manifest.items() if k!="counts"})]),
+                ("invalid count",[store,meta({**manifest,"counts":{**manifest["counts"],"projects":True}})]),
+                ("missing release",[store,meta({k:v for k,v in manifest.items() if k!="release"})]),
+                ("unsafe release",[store,meta({**manifest,"release":"../other"})]),
+            ]:
+                with self.subTest(fault=fault):
+                    old.write_bytes(previous)
+                    self.write_members(daily,members)
+                    with self.assertRaises(ValueError):remote["prune"](root)
+                    self.assertEqual(old.read_bytes(),previous)
+                    self.assertEqual(kit.read_bytes(),b"runtime")
+            self.write_members(daily,[valid,store])
+            remote["prune"](root)
+            self.assertTrue(daily.is_file())
+            self.assertFalse(old.exists())
+
     def test_nas_keeps_one_matching_pair_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
             root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime)

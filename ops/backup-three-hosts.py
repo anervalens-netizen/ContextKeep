@@ -192,33 +192,84 @@ def prune(root, single=False, runtime_root=None):
     for p in rows:
         day=p.name[9:17]
         if day not in days and len(days)<30: keep.add(p);days.add(day)
-    for p in rows:
-        if p not in keep: p.unlink()
-    # Snapshot retention runs every backup; immutable runtime garbage collection
-    # is daily so it does not reread all historical archives every 15 minutes.
+    expired=[p for p in rows if p not in keep]
+    # The daily marker governs runtime garbage collection only. An older
+    # successful sweep cannot validate today's retained snapshot set.
     import time
     marker=root/'.runtime-prune-last'
-    if marker.exists() and 0 <= time.time()-marker.stat().st_mtime < 86400:
+    recent=marker.exists() and 0 <= time.time()-marker.stat().st_mtime < 86400
+    if recent and not expired:
         return
+    # Keep this helper inside prune: the standby receives only this function.
+    # Match restore-snapshot.unpack_snapshot without extracting files to disk.
+    def retained_manifest(snapshot):
+        from pathlib import PurePosixPath
+        if snapshot.is_symlink() or not snapshot.is_file():
+            raise ValueError('Unsafe retained snapshot')
+        seen=set();manifest=None;db_hash=None
+        # Extract by member as we iterate. Looking up members by name can
+        # force a second gzip pass through the database.
+        with tarfile.open(snapshot,'r:gz') as archive:
+            for member in archive:
+                name=member.name.rstrip('/')
+                path=PurePosixPath(name)
+                if (not path.parts or name.startswith('/') or '..' in path.parts or '\\' in name
+                        or name!=str(path) or name in seen
+                        or not (member.isfile() or member.isdir() or member.issym() or member.islnk())):
+                    raise ValueError('Unsafe or duplicate retained snapshot member')
+                seen.add(name)
+                if name not in {'store.sqlite','manifest.json'}:continue
+                if not member.isfile() or (name=='manifest.json' and member.size>1048576):
+                    raise ValueError('Unsafe retained snapshot file')
+                stream=archive.extractfile(member)
+                if stream is None:raise ValueError('Unreadable retained snapshot file')
+                with stream:
+                    if name=='manifest.json':
+                        payload=stream.read()
+                        if len(payload)!=member.size:raise ValueError('Truncated retained manifest')
+                        manifest=json.loads(payload.decode('utf-8'))
+                    else:
+                        digest=hashlib.sha256();size=0
+                        for block in iter(lambda:stream.read(1048576),b''):
+                            digest.update(block);size+=len(block)
+                        if size!=member.size:raise ValueError('Truncated retained database')
+                        db_hash=digest.hexdigest()
+        if not isinstance(manifest,dict):raise ValueError('Missing or invalid retained manifest')
+        if db_hash is None or manifest.get('db_sha256')!=db_hash:
+            raise ValueError('Missing retained database or hash mismatch')
+        counts=manifest.get('counts')
+        if (not isinstance(counts,dict) or set(counts)!={'projects','records','sources'}
+                or any(type(n) is not int or n<0 for n in counts.values())):
+            raise ValueError('Invalid retained snapshot counts')
+        release=manifest.get('release')
+        if not isinstance(release,str) or not release or release in {'.','..'} or '/' in release or '\\' in release:
+            raise ValueError('Invalid retained snapshot release')
+        return manifest
+
     # Runtime archives are shared by many snapshots. Remove only unreferenced
     # archives after every retained snapshot has a matching, verified runtime.
     runtime_refs={}
     for snapshot in keep:
-        with tarfile.open(snapshot,'r:gz') as archive:
-            manifest=json.load(archive.extractfile('manifest.json'))
-        name=manifest['runtime_kit']
-        if not re.fullmatch(r'runtime-[A-Za-z0-9._-]+\.tar\.gz',name):
+        manifest=retained_manifest(snapshot)
+        name=manifest.get('runtime_kit')
+        if not isinstance(name,str) or not re.fullmatch(r'runtime-[A-Za-z0-9._-]+\.tar\.gz',name):
             raise ValueError('Unsafe retained runtime kit name')
-        expected=manifest['runtime_sha256']
+        expected=manifest.get('runtime_sha256')
+        if not isinstance(expected,str) or not re.fullmatch('[0-9a-f]{64}',expected):
+            raise ValueError('Invalid retained runtime digest')
         if name in runtime_refs and runtime_refs[name]!=expected:
             raise ValueError('Conflicting retained runtime identity')
         runtime_refs[name]=expected
     for name,expected in runtime_refs.items():
         kit=runtime_root/name
-        if kit.is_symlink():raise ValueError('Unsafe retained runtime kit')
+        if kit.is_symlink() or not kit.is_file():raise ValueError('Unsafe retained runtime kit')
         with kit.open('rb') as stream:
             if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:
                 raise ValueError('Retained runtime kit hash mismatch')
+    for snapshot in expired:
+        snapshot.unlink()
+    if recent:
+        return
     if keep:
         cutoff=max(p.stat().st_mtime for p in keep)
         for kit in runtime_root.glob('runtime-*.tar.gz'):
@@ -345,12 +396,16 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
         finally:
             part.unlink(missing_ok=True)
     ah=digest(archive)
-    status={**manifest,'snapshot':archive.name,'snapshot_sha256':ah,'cadence_minutes':15,'retention':'NAS: one verified snapshot and matching runtime; server/Dell: 96 recent + 30 daily snapshots','copies':{'server':{'ok':True,'verified_at':now.isoformat(),'path':str(archive),'sha256':ah}}}
+    # Intermediate reports cannot claim primary success before retention completes.
+    status={**manifest,'snapshot':archive.name,'snapshot_sha256':ah,'cadence_minutes':15,'retention':'NAS: one verified snapshot and matching runtime; server/Dell: 96 recent + 30 daily snapshots','copies':{'server':{'ok':False,'verified_at':now.isoformat(),'path':str(archive),'sha256':ah}}}
     if STATUS.exists():
         old=json.loads(STATUS.read_text())
         if 'restore_test' in old:status['restore_test']=old['restore_test']
     remote_target=profile['dell_target'] if profile is not None else 'operator@100.64.0.142'
     remote_dir=profile['dell_dir'] if profile is not None else '/home/operator/backups/contextkeep'
+    # Only controlled error categories belong in replicated status files.
+    # SSH, rsync and filesystem exceptions can carry private arguments.
+    class CopyFailure(Exception):pass
     for target in ['dell','nas']:
         try:
             if target=='dell':
@@ -360,10 +415,10 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                 run(['rsync','-a','--timeout=60',str(kit),str(archive),remote+':'+shlex.quote(dest+'/')])
                 for p,h in [(kit,kit_hash),(archive,ah)]:
                     actual=run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',remote,'sha256sum -- '+shlex.quote(dest+'/'+p.name)]).split()[0]
-                    if actual!=h:raise ValueError('Dell hash mismatch: '+p.name)
+                    if actual!=h:raise CopyFailure('Dell hash mismatch')
                 path=dest+'/'+archive.name
             else:
-                if not mounted(nas_mount):raise RuntimeError('NAS mount missing')
+                if not mounted(nas_mount):raise CopyFailure('NAS mount missing')
                 dest=NAS;dest.mkdir(parents=True,exist_ok=True)
                 for p,h in [(kit,kit_hash),(archive,ah)]:
                     out=dest/p.name
@@ -373,20 +428,28 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                             shutil.copyfile(p,part);os.replace(part,out)
                         finally:
                             part.unlink(missing_ok=True)
-                    if digest(out)!=h:raise ValueError('NAS hash mismatch: '+p.name)
+                    if digest(out)!=h:raise CopyFailure('NAS hash mismatch')
                 path=str(dest/archive.name);prune(dest,single=True)
             status['copies'][target]={'ok':True,'verified_at':now.isoformat(),'path':path,'sha256':ah,'runtime_sha256':kit_hash}
-        except Exception as e:
-            status['copies'][target]={'ok':False,'error':type(e).__name__+': '+str(e)[:250]}
+        except CopyFailure as e:
+            status['copies'][target]={'ok':False,'error':str(e)}
+        except Exception:
+            status['copies'][target]={'ok':False,'error':'Backup transfer or verification failed'}
         write(STATUS,status)
-    prune(BASE,runtime_root=kit_dir)
+    try:
+        prune(BASE,runtime_root=kit_dir)
+    except Exception:
+        # Publish the failed outcome without leaking private paths or diagnostics.
+        status['copies']['server'].update(ok=False,error='Retention failed')
+    else:
+        status['copies']['server']['ok']=True
     # Retention only affects this job's timestamped snapshots, never live data.
-    if status['copies'].get('dell',{}).get('ok'):
+    if status['copies']['server']['ok'] and status['copies'].get('dell',{}).get('ok'):
         try:
             code="from pathlib import Path\n"+__import__('inspect').getsource(prune)+f"\nprune(Path({remote_dir!r}))"
             run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',remote_target,'python3 -'],input=code)
-        except Exception as e:
-            status['copies']['dell'].update(ok=False,error='Retention failed: '+str(e)[:250])
+        except Exception:
+            status['copies']['dell'].update(ok=False,error='Retention failed')
     targets=['dell','nas']
     status['publication']={target:{'ok':True} for target in ['server',*targets]}
     # Outcomes only move from success to failure. If a later publication fails,
@@ -403,8 +466,8 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                 else:
                     if not mounted(nas_mount):raise RuntimeError('NAS mount missing for status publication')
                     write(NAS/'status.json',status)
-            except Exception as e:
-                message='Status publication failed: '+str(e)[:250]
+            except Exception:
+                message='Status publication failed'
                 status['publication'][target].update(ok=False,error=message)
                 status['copies'][target]['ok']=False
                 status['copies'][target].setdefault('error',message)
