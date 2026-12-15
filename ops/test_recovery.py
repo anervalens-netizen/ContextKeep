@@ -995,13 +995,18 @@ class RuntimeDataIdentityTests(unittest.TestCase):
 retention=load('contextkeep-minimal-retention')
 
 class RetentionIntegrityTests(unittest.TestCase):
+    def snapshot(self, path, kit, *, duplicate_manifest=False):
+        manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,"runtime_sha256":retention.digest(kit)}
+        members=[("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]
+        if duplicate_manifest:members.append(members[-1])
+        with tarfile.open(path,"w:gz") as out:
+            for name,data in members:
+                member=tarfile.TarInfo(name);member.size=len(data);out.addfile(member,io.BytesIO(data))
+
     def fixture(self, root, runtime):
         runtime.mkdir(); kit=runtime/"runtime-fixture.tar.gz";kit.write_bytes(b"runtime")
         for i in range(6):
-            manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,"runtime_sha256":retention.digest(kit)}
-            with tarfile.open(root/("snapshot-20261008T12%02d00Z.tar.gz"%i),"w:gz") as out:
-                for name,data in [("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]:
-                    member=tarfile.TarInfo(name);member.size=len(data);out.addfile(member,io.BytesIO(data))
+            self.snapshot(root/("snapshot-20261008T12%02d00Z.tar.gz"%i),kit)
         return kit
     def test_separate_runtime_root_and_dry_run(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1021,18 +1026,41 @@ class RetentionIntegrityTests(unittest.TestCase):
     def test_snapshot_pruning_checks_retained_kits_even_after_a_recent_sweep(self):
         for recent in (False, True):
             with self.subTest(recent=recent), tempfile.TemporaryDirectory() as d:
-                root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime)
-                sample=next(root.glob("snapshot-*"))
-                for i in range(91):
-                    shutil.copyfile(sample, root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
+                root=P(d);runtime=root/"kits";runtime.mkdir()
+                old_kit=runtime/"runtime-old.tar.gz";old_kit.write_bytes(b"previous")
+                old=root/"snapshot-20261008T120000Z.tar.gz"
+                self.snapshot(old,old_kit)
+                previous=old.read_bytes()
+                kit=runtime/"runtime-current.tar.gz";kit.write_bytes(b"current")
+                sample=root/"snapshot-20261008T130000Z.tar.gz"
+                self.snapshot(sample,kit)
+                for i in range(1,96):
+                    shutil.copyfile(sample,root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
                 marker=root/".runtime-prune-last"
                 if recent:marker.touch()
-                kit.write_bytes(b"corrupt")
-                with self.assertRaises(ValueError):backup.prune(root,runtime_root=runtime)
-                self.assertEqual(len(list(root.glob("snapshot-*"))),97)
-                kit.write_bytes(b"runtime")
-                backup.prune(root,runtime_root=runtime)
+                for fault in ("corrupt","missing","duplicate_manifest"):
+                    with self.subTest(fault=fault):
+                        if fault=="corrupt":kit.write_bytes(b"corrupt")
+                        elif fault=="missing":kit.unlink()
+                        else:
+                            kit.write_bytes(b"current")
+                            self.snapshot(sample,kit,duplicate_manifest=True)
+                        with self.assertRaises(ValueError):
+                            backup.prune(root,runtime_root=runtime)
+                        self.assertEqual(old.read_bytes(),previous)
+                        self.assertEqual(old_kit.read_bytes(),b"previous")
+                        self.assertEqual(len(list(root.glob("snapshot-*"))),97)
+                        self.assertEqual(marker.exists(),recent)
+                self.snapshot(sample,kit)
+                with mock.patch.object(hashlib,"file_digest",wraps=hashlib.file_digest) as digest:
+                    backup.prune(root,runtime_root=runtime)
+                    self.assertEqual(digest.call_count,1)
+                self.assertFalse(old.exists())
+                self.assertEqual(old_kit.exists(),recent)
+                self.assertTrue(kit.exists())
                 self.assertEqual(len(list(root.glob("snapshot-*"))),96)
+                with mock.patch.object(tarfile,"open",side_effect=AssertionError("unexpected archive read")):
+                    backup.prune(root,runtime_root=runtime)
 
     def test_nas_keeps_one_matching_pair_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:

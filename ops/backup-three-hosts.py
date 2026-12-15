@@ -204,18 +204,33 @@ def prune(root, single=False, runtime_root=None):
     # archives after every retained snapshot has a matching, verified runtime.
     runtime_refs={}
     for snapshot in keep:
+        if snapshot.is_symlink() or not snapshot.is_file():
+            raise ValueError('Unsafe retained snapshot')
+        # A name lookup scans to the end and can force a second gzip pass.
+        # Read the manifest in one pass and reject ambiguous recovery metadata.
+        manifest=None
         with tarfile.open(snapshot,'r:gz') as archive:
-            manifest=json.load(archive.extractfile('manifest.json'))
-        name=manifest['runtime_kit']
-        if not re.fullmatch(r'runtime-[A-Za-z0-9._-]+\.tar\.gz',name):
+            for member in archive:
+                if member.name.rstrip('/')!='manifest.json':continue
+                if manifest is not None or not member.isfile() or member.size>1048576:
+                    raise ValueError('Unsafe or duplicate retained manifest')
+                with archive.extractfile(member) as stream:
+                    manifest=json.load(stream)
+                if not isinstance(manifest,dict):
+                    raise ValueError('Invalid retained manifest')
+        if manifest is None:raise ValueError('Missing retained manifest')
+        name=manifest.get('runtime_kit')
+        if not isinstance(name,str) or not re.fullmatch(r'runtime-[A-Za-z0-9._-]+\.tar\.gz',name):
             raise ValueError('Unsafe retained runtime kit name')
-        expected=manifest['runtime_sha256']
+        expected=manifest.get('runtime_sha256')
+        if not isinstance(expected,str) or not re.fullmatch('[0-9a-f]{64}',expected):
+            raise ValueError('Invalid retained runtime digest')
         if name in runtime_refs and runtime_refs[name]!=expected:
             raise ValueError('Conflicting retained runtime identity')
         runtime_refs[name]=expected
     for name,expected in runtime_refs.items():
         kit=runtime_root/name
-        if kit.is_symlink():raise ValueError('Unsafe retained runtime kit')
+        if kit.is_symlink() or not kit.is_file():raise ValueError('Unsafe retained runtime kit')
         with kit.open('rb') as stream:
             if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:
                 raise ValueError('Retained runtime kit hash mismatch')
