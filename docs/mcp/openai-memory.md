@@ -36,10 +36,13 @@ Global, historical, phrase and identifier lookups stay local. The remote
 capable tools carry an open-world annotation and can incur a cost on every call.
 
 - Embeddings use text-embedding-3-small, 512 dimensions. A query and up to
-  48 scoped lexical and recent candidate fragments are compared. Each fragment
+  48 scoped lexical and recent candidate fragments are compared. Search also
+  considers deeper lexical matches below the displayed page. Each fragment
   is at most 512 characters. Dense hits and reciprocal rank fusion feed up
   to eight relevance predicates to GPT-6 Luna Decisions. A minimum cosine
   similarity of 0.35 and a relevance threshold of 0.8 are heuristics.
+  Shortlist selection prefers distinct word sets before similar variants.
+  This changes which questions are sent, without deleting evidence.
   Preserve scope, review status, task state, validity and evidence versions.
   Look for ME-39 in ranking notes. Missing candidates beyond this bounded
   window are possible. Semantic search does not cover the entire archive.

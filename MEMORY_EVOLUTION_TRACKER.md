@@ -5,12 +5,6 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
-## ME-39 scoped assistance source candidate
-
-[Optional MCP assistance](docs/mcp/openai-memory.md) integrates embeddings,
-Decisions and Responses. The bounded retrieval and advisory paths have synthetic
-coverage. Private relevance, cost and installed client evidence remain separate.
-
 ## 2026-11-29 pure differential source candidate
 
 The [domain adapter](scripts/differential/README.md) adds 30 synthetic
@@ -41,6 +35,12 @@ legacy client compatibility. See [workflow skills](docs/mcp/workflow-skills.md).
 This is protocol publication, not a new retrieval experiment; no ME item or
 runtime verification status is advanced by the source change. Exact release
 qualification, review and installed probes remain in the private evidence ledger.
+
+## ME-39 scoped assistance source candidate
+
+[Optional MCP assistance](docs/mcp/openai-memory.md) integrates embeddings,
+Decisions and Responses. The bounded retrieval and advisory paths have synthetic
+coverage. Private relevance, cost and installed client evidence remain separate.
 
 ## Current inventory
 
