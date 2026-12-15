@@ -9,8 +9,8 @@ const DumpImportBody = z.object({
 });
 
 /**
- * Portable dump seed route. Version 1 remains accepted for backward
- * compatibility; version 2 is the explicit portable_seed contract.
+ * Portable dump seed route. Versions 1 and 2 remain import-compatible.
+ * Version 3 requires the explicit portable_seed contract.
  */
 export function registerAdminRoute(app: FastifyInstance): void {
   const { deps } = app.ck;

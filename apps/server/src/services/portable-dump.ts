@@ -11,6 +11,7 @@ import { nowIso } from "../lib/time.js";
 import { writeAudit } from "./audit.js";
 import {
   applyDump,
+  DumpImportError,
   summarizeDump,
   type DumpImportCounters,
   type DumpImportInput,
@@ -137,13 +138,19 @@ function payloadSha256(dump: unknown): string {
   return createHash("sha256").update(JSON.stringify(dump)).digest("hex");
 }
 
+const INVALID_PORTABLE_CONTRACT = "dump.contract must declare kind=portable_seed for version 3.";
+
+function declaresPortableSeed(dump: Record<string, unknown>): boolean {
+  const contract = dump["contract"];
+  return isObject(contract) && contract["kind"] === "portable_seed";
+}
+
 export function summarizePortableDump(
   dump: unknown,
 ): { ok: true; sha256: string } | { ok: false; code: string; message: string } {
   if (isObject(dump) && dump["format"] === PORTABLE_DUMP_FORMAT && dump["version"] === PORTABLE_DUMP_VERSION) {
-    const contract = dump["contract"];
-    if (!isObject(contract) || contract["kind"] !== "portable_seed") {
-      return { ok: false, code: "invalid_dump", message: "dump.contract must declare kind=portable_seed for version 3." };
+    if (!declaresPortableSeed(dump)) {
+      return { ok: false, code: "invalid_dump", message: INVALID_PORTABLE_CONTRACT };
     }
     for (const key of PORTABLE_DUMP_INCLUDED) {
       if (!Array.isArray(dump[key])) {
@@ -161,44 +168,18 @@ export function applyPortableDump(
   input: DumpImportInput,
   ctx: ActorCtx,
 ): DumpImportCounters {
-  const isVersionedPortableSeed =
-    isObject(input.dump) &&
-    input.dump["format"] === PORTABLE_DUMP_FORMAT &&
-    (input.dump["version"] === PORTABLE_DUMP_VERSION || input.dump["version"] === 2);
-  if (!isVersionedPortableSeed) return applyDump(deps, input, ctx);
-
-  const originalSha = payloadSha256(input.dump);
-  const auditRequestId = ctx.requestId ?? `portable-dump:${randomUUID()}`;
-  const counters = applyDump(
+  const dump = input.dump;
+  if (!isObject(dump) || dump["format"] !== PORTABLE_DUMP_FORMAT) return applyDump(deps, input, ctx);
+  const version = dump["version"];
+  if (version !== 2 && version !== PORTABLE_DUMP_VERSION) return applyDump(deps, input, ctx);
+  const declared = declaresPortableSeed(dump);
+  if (version === PORTABLE_DUMP_VERSION && !declared) {
+    throw new DumpImportError("invalid_dump", INVALID_PORTABLE_CONTRACT);
+  }
+  return applyDump(
     deps,
-    {
-      ...input,
-      dump: normalizeForLegacyImporter(input.dump),
-      source: `portable-v${(input.dump as Record<string, unknown>)["version"]}:${input.source}`,
-    },
-    { ...ctx, requestId: auditRequestId },
+    { ...input, dump: normalizeForLegacyImporter(dump) },
+    { ...ctx, requestId: ctx.requestId ?? `portable-dump:${randomUUID()}` },
+    { version, sha256: payloadSha256(dump), contract: declared ? "portable_seed" : undefined },
   );
-
-  // The v1 engine applies exactly the six portable entities, but it hashes its
-  // normalized compatibility object. Restore the owner-visible identity to the
-  // original versioned payload in both returned counters and its audit event.
-  counters.dumpSha256 = originalSha;
-  deps.sqlite
-    .prepare(`
-      UPDATE audit_events
-      SET after_ref=?, detail_json=?
-      WHERE action='import_dump.applied' AND request_id=?
-    `)
-    .run(
-      JSON.stringify(counters),
-      JSON.stringify({
-        mode: input.mode,
-        source: input.source,
-        version: PORTABLE_DUMP_VERSION,
-        compatibilityEngineVersion: 1,
-        contract: "portable_seed",
-      }),
-      auditRequestId,
-    );
-  return counters;
 }

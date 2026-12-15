@@ -1,11 +1,11 @@
 import type {
-  AdapterCandidate,
   AdapterExtractInput,
   AdapterExtractResult,
   AdapterUsage,
   AdapterUsageEstimate,
   ExtractionAdapter,
 } from "@contextkeep/shared";
+import { validateCandidates } from "./candidates.js";
 import { ApiError } from "../lib/errors.js";
 import { createProviderAbortGuard } from "./abort.js";
 
@@ -227,8 +227,6 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-const VALID_TASK_STATUSES = new Set(["open", "in_progress", "blocked", "done", "cancelled"]);
-
 export const deepseekAdapter: ExtractionAdapter = {
   id: "deepseek",
   version: "1.0.0",
@@ -449,48 +447,6 @@ export const deepseekAdapter: ExtractionAdapter = {
     }
 
     const validExcerptIds = new Set(input.excerpts.map((e) => e.id));
-    const candidates: AdapterCandidate[] = [];
-    for (const raw of parsed.candidates) {
-      if (
-        !raw ||
-        typeof raw !== "object" ||
-        typeof raw.type !== "string" ||
-        typeof raw.subject !== "string" ||
-        typeof raw.text !== "string" ||
-        typeof raw.excerptId !== "string" ||
-        !["fact", "decision", "action", "constraint", "question"].includes(raw.type) ||
-        !validExcerptIds.has(raw.excerptId)
-      ) {
-        // Hallucinated / missing excerpt id, unknown type, or absent required
-        // fields — dropped, never persisted, never turned into evidence.
-        continue;
-      }
-
-      // A20: extraction can never produce owner-confirmed evidence.
-      const evidenceBasis =
-        raw.evidenceBasis === "owner_declaration"
-          ? "agent_report"
-          : (raw.evidenceBasis as AdapterCandidate["evidenceBasis"]);
-
-      candidates.push({
-        type: raw.type as AdapterCandidate["type"],
-        subject: raw.subject,
-        predicate: typeof raw.predicate === "string" ? raw.predicate : null,
-        valueJson: raw.valueJson ?? null,
-        text: raw.text,
-        evidenceBasis: evidenceBasis as AdapterCandidate["evidenceBasis"],
-        taskStatus:
-          typeof raw.taskStatus === "string" && VALID_TASK_STATUSES.has(raw.taskStatus)
-            ? (raw.taskStatus as NonNullable<AdapterCandidate["taskStatus"]>)
-            : null,
-        sourceEventAt: typeof raw.sourceEventAt === "string" ? raw.sourceEventAt : null,
-        excerptId: raw.excerptId,
-        relation: raw.relation === "contradicts" ? "contradicts" : "supports",
-        confidence: typeof raw.confidence === "number" ? raw.confidence : null,
-        volatile: raw.volatile === true,
-      });
-    }
-
-    return { candidates, usage };
+    return { ...validateCandidates(parsed.candidates, validExcerptIds), usage };
   },
 };

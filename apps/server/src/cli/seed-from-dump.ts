@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --import tsx/esm
 /**
  * Apply a portable JSON dump produced by `/api/export/json` to the current
- * SQLite store. Version 1 remains accepted; version 2 is the honest
+ * SQLite store. Versions 1 and 2 remain accepted. Version 3 requires the
  * portable_seed contract. Exact disaster recovery uses SQLite backup/restore.
  */
 import { readFileSync } from "node:fs";

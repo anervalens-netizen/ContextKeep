@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { projects, recordEvidence, records, sources, supersessions } from "../src/db/schema.js";
 import {
@@ -53,8 +54,8 @@ describe("A4 portable JSON dump v3", () => {
 
       const counters = applyPortableDump(
         targetApp.app.ck.deps,
-        { dump, mode: "merge", source: "test:v2" },
-        { actor: "test:target", requestId: "portable-v2-roundtrip" },
+        { dump, mode: "merge", source: "test:v3" },
+        { actor: "test:target", requestId: "portable-v3-roundtrip" },
       );
       expect(counters.blocked).toBe(0);
       if (summary.ok) expect(counters.dumpSha256).toBe(summary.sha256);
@@ -67,6 +68,140 @@ describe("A4 portable JSON dump v3", () => {
     } finally {
       await sourceApp.cleanup();
       await targetApp.cleanup();
+    }
+  });
+
+  it("audits each original v2/v3 payload once, even under a reused request ID", async () => {
+    const t = await makeTestApp({ seed: false });
+    try {
+      const deps = t.app.ck.deps;
+      const ctx = { actor: "test:import", requestId: "same-request" };
+      const v3 = buildPortableJsonDump(deps, { actor: "test:export" });
+      const { contract, ...entities } = v3;
+      const v2 = { ...entities, version: 2 };
+      const expected = [];
+      for (const dump of [v2, { ...v2, contract }, v3]) {
+        const source = "test:input-" + expected.length;
+        const counters = applyPortableDump(deps, { dump, mode: "merge", source }, ctx);
+        const sha = createHash("sha256").update(JSON.stringify(dump)).digest("hex");
+        expect(counters.dumpSha256).toBe(sha);
+        expected.push({
+          detail: {
+            mode: "merge", source, version: dump.version, compatibilityEngineVersion: 1,
+            ...("contract" in dump ? { contract: "portable_seed" } : {}),
+          },
+          after: counters,
+        });
+      }
+      const rows = deps.sqlite.prepare(`
+        SELECT detail_json, after_ref FROM audit_events
+        WHERE action='import_dump.applied' AND request_id=? ORDER BY rowid
+      `).all(ctx.requestId) as { detail_json: string; after_ref: string }[];
+      expect(rows.map(row => ({ detail: JSON.parse(row.detail_json), after: JSON.parse(row.after_ref) }))).toEqual(expected);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("requires the declared v3 contract even when called without a route preflight", async () => {
+    const t = await makeTestApp({ seed: false });
+    try {
+      const deps = t.app.ck.deps;
+      const ctx = { actor: "test:import" };
+      const dump = { ...buildPortableJsonDump(deps, ctx), contract: null };
+      expect(summarizePortableDump(dump)).toMatchObject({ ok: false, code: "invalid_dump" });
+      expect(() => applyPortableDump(deps, { dump, mode: "merge", source: "fixture" }, ctx))
+        .toThrow("dump.contract");
+      expect(deps.sqlite.prepare("SELECT id FROM audit_events WHERE action='import_dump.applied'").all()).toEqual([]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("rejects invalid explicit dump enums before modifying a merge or reset", async () => {
+    const t = await makeTestApp({ seed: false });
+    try {
+      const deps = t.app.ck.deps;
+      const ctx = { actor: "test:import" };
+      const base = buildPortableJsonDump(deps, ctx);
+      expectStatus(await t.post("/api/projects", { name: "Original" }), 200);
+      for (const [table, key, value] of [
+        ["projects", "lifecycle", "invented"],
+        ["sources", "kind", "invented"],
+        ["sources", "provenanceBasis", "invented"],
+        ["records", "type", "invented"],
+        ["records", "reviewStatus", "invented"],
+        ["records", "evidenceBasis", "invented"],
+        ["records", "evidenceBasis", null],
+        ["records", "taskStatus", 1],
+        ["recordEvidence", "relation", "invented"],
+        ["recordEvidence", "relation", null],
+      ] as const) {
+        const dump = { ...base, projects: [{ id: "p", name: "New" }], [table]: [{ [key]: value }] };
+        const message = `Invalid value in dump.${table}[0].${key}.`;
+        expect(summarizePortableDump(dump)).toEqual({ ok: false, code: "invalid_dump", message });
+        for (const mode of ["merge", "reset"] as const) {
+          expect(() => applyPortableDump(deps, { dump, mode, source: "fixture" }, ctx)).toThrow(message);
+        }
+      }
+      expect(deps.db.select().from(projects).all()).toMatchObject([{ name: "Original" }]);
+      expect(deps.sqlite.prepare("SELECT id FROM audit_events WHERE action='import_dump.applied'").all()).toEqual([]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("keeps legacy defaults and requires supporting evidence for accepted records", async () => {
+    const t = await makeTestApp({ seed: false });
+    try {
+      const deps = t.app.ck.deps;
+      const ctx = { actor: "test:import" };
+      const dump = {
+        format: "contextkeep.json_dump", version: 1, projects: [], supersessions: [],
+        sources: [{ id: "s", contentHash: "sample", kind: "manual", provenanceBasis: "document" }],
+        sourceExcerpts: [{ id: "e", sourceId: "s", exactText: "Sample", endOffset: 6 }],
+        records: [{ id: "r", subject: "Probe", text: "Sample" }],
+        recordEvidence: [{ recordId: "r", excerptId: "e" }],
+      };
+      expectStatus(await t.post("/api/projects", { name: "Original" }), 200);
+      const disputed = {
+        ...dump, version: 2,
+        records: [{ ...dump.records[0], reviewStatus: "accepted", evidenceBasis: "document", taskStatus: null }],
+        recordEvidence: [{ ...dump.recordEvidence[0], relation: "contradicts" }],
+      };
+      for (const mode of ["merge", "reset"] as const) {
+        expect(() => applyPortableDump(deps, { dump: disputed, mode, source: "fixture" }, ctx))
+          .toThrow("no evidence supporting it");
+        expect(deps.db.select().from(projects).all()).toMatchObject([{ name: "Original" }]);
+        expect(deps.db.select().from(sources).all()).toEqual([]);
+        expect(deps.db.select().from(records).all()).toEqual([]);
+      }
+      expect(applyPortableDump(deps, { dump, mode: "merge", source: "fixture" }, ctx).accepted).toBe(4);
+      expect(deps.db.select().from(records).get()).toMatchObject({
+        type: "fact", reviewStatus: "proposed", evidenceBasis: "agent_report", taskStatus: null,
+      });
+      expect(deps.db.select().from(recordEvidence).get()).toMatchObject({ relation: "supports" });
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("rolls a reset back if its audit event cannot be saved", async () => {
+    const t = await makeTestApp({ seed: false });
+    try {
+      const deps = t.app.ck.deps;
+      const ctx = { actor: "test:import" };
+      const empty = buildPortableJsonDump(deps, ctx);
+      expectStatus(await t.post("/api/projects", { name: "Surviving project" }), 200);
+      deps.sqlite.exec(`
+        CREATE TEMP TRIGGER reject_import_audit BEFORE INSERT ON audit_events
+        WHEN NEW.action='import_dump.applied' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;
+      `);
+      expect(() => applyPortableDump(deps, { dump: empty, mode: "reset", source: "fixture" }, ctx))
+        .toThrow("audit unavailable");
+      expect(deps.db.select().from(projects).all()).toMatchObject([{ name: "Surviving project" }]);
+    } finally {
+      await t.cleanup();
     }
   });
 

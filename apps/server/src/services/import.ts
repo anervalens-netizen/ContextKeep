@@ -3,6 +3,7 @@ import type { AdapterExtractResult, AdapterUsage, ImportPreviewDto, ImportTextIn
 import type { Db } from "../db/client.js";
 import { importJobs, projects, recordEvidence, records, sourceExcerpts, sources } from "../db/schema.js";
 import { ApiError } from "../lib/errors.js";
+import { validateCandidates } from "../adapters/candidates.js";
 import { AdapterResponseError } from "../adapters/response-error.js";
 import { recordDedupHash, sha256 } from "../lib/hash.js";
 import { newId } from "../lib/ids.js";
@@ -403,6 +404,9 @@ export async function runImport(
         endOffset: e.endOffset,
       })),
     });
+    if (!extracted || !Array.isArray(extracted.candidates)) {
+      throw new AdapterResponseError("provider_malformed_output", "Provider returned no candidate array.", extracted?.usage ?? null);
+    }
   } catch (error) {
     if (error instanceof AdapterResponseError) {
       recordUsageAnomaly(error.usage);
@@ -419,21 +423,21 @@ export async function runImport(
     }
     throw error;
   }
-  const { candidates: rawCandidates, usage: actualUsageFromAdapter } = extracted;
+  const actualUsageFromAdapter = extracted.usage;
   recordUsageAnomaly(actualUsageFromAdapter);
 
   const warnings: string[] = [];
-  let clamped = 0;
-  const candidates = rawCandidates.map((c) => {
-    if (c.evidenceBasis === "owner_declaration") {
-      clamped++;
-      return { ...c, evidenceBasis: "agent_report" as const };
-    }
-    return c;
-  });
-  if (clamped > 0) {
+  const { candidates, candidateDiagnostics } = validateCandidates(extracted.candidates, excerptIdSet, extracted.candidateDiagnostics);
+  const { clampedOwnerDeclarations, invalidProviderCandidates, invalidExcerptCandidates } = candidateDiagnostics;
+  if (invalidProviderCandidates > 0) {
+    warnings.push(`${invalidProviderCandidates} malformed provider candidate(s) were skipped.`);
+  }
+  if (invalidExcerptCandidates > 0) {
+    warnings.push(`${invalidExcerptCandidates} candidate(s) with unknown excerpt ids were skipped.`);
+  }
+  if (clampedOwnerDeclarations > 0) {
     warnings.push(
-      `A20: adapter emitted ${clamped} candidate(s) claiming owner_declaration evidence; downgraded to agent_report.`,
+      `A20: adapter emitted ${clampedOwnerDeclarations} candidate(s) claiming owner_declaration evidence; downgraded to agent_report.`,
     );
   }
 
@@ -505,10 +509,6 @@ export async function runImport(
     }
 
     for (const c of candidates) {
-      if (!excerptIdSet.has(c.excerptId)) {
-        warnings.push(`Candidate excerpt reference ${c.excerptId} not found; candidate skipped.`);
-        continue;
-      }
       const hash = recordDedupHash({
         projectId: input.projectId,
         type: c.type,
@@ -586,7 +586,8 @@ export async function runImport(
       adapterVersion: adapter.version,
       providerModel: providerUsage?.model ?? null,
       usageJson: {
-        candidates: rawCandidates.length,
+        candidates: candidates.length + invalidProviderCandidates + invalidExcerptCandidates,
+        ...candidateDiagnostics,
         created: createdRecordIds.length,
         skippedDuplicates,
         ...(providerUsage
@@ -609,7 +610,12 @@ export async function runImport(
       targetId: sourceId,
       before: null,
       after: { sourceId, contentHash, normalizedHash, excerptCount: chunks.length, recordIds: createdRecordIds },
-      detail: { adapterId: adapter.id, jobId, confirmedNearDuplicateOf: confirmedNearDuplicate ? input.confirmNearDuplicateOf : null },
+      detail: {
+        adapterId: adapter.id,
+        jobId,
+        confirmedNearDuplicateOf: confirmedNearDuplicate ? input.confirmNearDuplicateOf : null,
+        ...candidateDiagnostics,
+      },
       requestId: ctx.requestId ?? null,
     });
     if (input.projectId && createdWorkingMemory) {

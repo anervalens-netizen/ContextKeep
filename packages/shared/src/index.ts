@@ -66,6 +66,12 @@ export interface ExtractionAdapter {
 export interface AdapterExtractResult {
   candidates: AdapterCandidate[];
   usage: AdapterUsage | null;
+  /** Counts from this adapter invocation, never populated from provider metadata. */
+  candidateDiagnostics?: {
+    invalidProviderCandidates: number;
+    invalidExcerptCandidates: number;
+    clampedOwnerDeclarations: number;
+  };
 }
 
 export interface AdapterExtractInput {

@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type {
-  AdapterCandidate,
+  AdapterExtractResult,
   AdapterExtractInput,
   AdapterUsage,
   ExistingSourceExtractionResultDto,
@@ -9,6 +9,7 @@ import type {
 import type { Db } from "../db/client.js";
 import { importJobs, projects, recordEvidence, records, sourceExcerpts, sources } from "../db/schema.js";
 import { sourceExtractions } from "../db/sync-schema.js";
+import { validateCandidates } from "../adapters/candidates.js";
 import { AdapterDisabledError } from "../adapters/registry.js";
 import { ApiError } from "../lib/errors.js";
 import { recordDedupHash } from "../lib/hash.js";
@@ -21,49 +22,10 @@ import type { ActorCtx, ServiceDeps } from "./import.js";
 import { normalizeText } from "./normalize.js";
 import { sourceBelongsToProject } from "./source-membership.js";
 
-const VALID_CANDIDATE_TYPES = new Set(["fact", "decision", "action", "constraint", "question"]);
-const VALID_EVIDENCE_BASES = new Set([
-  "owner_declaration",
-  "agent_report",
-  "document",
-  "observed_technical",
-]);
-const VALID_TASK_STATUSES = new Set(["open", "in_progress", "blocked", "done", "cancelled"]);
-
 function throwIfExtractionAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;
   if (signal.reason instanceof Error) throw signal.reason;
   throw new ApiError(409, "sync_interrupted", "Extraction was interrupted before completion.");
-}
-
-/**
- * Provider output is untrusted runtime data even when the adapter's TypeScript
- * contract says otherwise. Validate every field that can reach a NOT NULL,
- * enum-like, or JSON persistence boundary before opening the SQL transaction.
- */
-function isPersistableCandidate(value: unknown): value is AdapterCandidate {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.type === "string" &&
-    VALID_CANDIDATE_TYPES.has(candidate.type) &&
-    typeof candidate.subject === "string" &&
-    candidate.subject.trim().length > 0 &&
-    typeof candidate.text === "string" &&
-    candidate.text.trim().length > 0 &&
-    typeof candidate.evidenceBasis === "string" &&
-    VALID_EVIDENCE_BASES.has(candidate.evidenceBasis) &&
-    typeof candidate.excerptId === "string" &&
-    candidate.excerptId.length > 0 &&
-    (candidate.predicate === undefined || candidate.predicate === null || typeof candidate.predicate === "string") &&
-    (candidate.taskStatus === undefined || candidate.taskStatus === null ||
-      (typeof candidate.taskStatus === "string" && VALID_TASK_STATUSES.has(candidate.taskStatus))) &&
-    (candidate.sourceEventAt === undefined || candidate.sourceEventAt === null || typeof candidate.sourceEventAt === "string") &&
-    (candidate.relation === undefined || candidate.relation === null || candidate.relation === "supports" || candidate.relation === "contradicts") &&
-    (candidate.confidence === undefined || candidate.confidence === null ||
-      (typeof candidate.confidence === "number" && Number.isFinite(candidate.confidence))) &&
-    (candidate.volatile === undefined || typeof candidate.volatile === "boolean")
-  );
 }
 
 export interface ExtractionEstimate {
@@ -526,20 +488,17 @@ export async function extractExistingSource(
     throw error;
   }
 
-  let rawCandidates: AdapterCandidate[];
-  let actualUsage: AdapterUsage | null;
+  let result: AdapterExtractResult;
   try {
     const cancellableExtract = adapter.extract as (
       input: AdapterExtractInput,
       signal?: AbortSignal,
     ) => ReturnType<ExtractionAdapter["extract"]>;
-    const result = await cancellableExtract(input, opts.signal);
+    result = await cancellableExtract(input, opts.signal);
     throwIfExtractionAborted(opts.signal);
     if (!result || !Array.isArray(result.candidates)) {
       throw new ApiError(409, "provider_malformed_output", "Provider returned no candidate array.");
     }
-    rawCandidates = result.candidates;
-    actualUsage = result.usage;
   } catch (error) {
     const code = error instanceof ApiError ? error.code : "extract_failed";
     deps.db.transaction((tx) => {
@@ -566,6 +525,7 @@ export async function extractExistingSource(
     throw error;
   }
 
+  const actualUsage = result.usage;
   if (providerUsage && actualUsage && actualUsage.estCostUsd > providerUsage.estCostUsd) {
     writeAudit(deps.db, {
       actor: ctx.actor,
@@ -583,25 +543,10 @@ export async function extractExistingSource(
   }
 
   const excerptIds = new Set(input.excerpts.map((excerpt) => excerpt.id));
-  let clampedOwnerDeclarations = 0;
-  let invalidExcerptCandidates = 0;
+  const { candidates, candidateDiagnostics } = validateCandidates(result.candidates, excerptIds, result.candidateDiagnostics);
+  const { clampedOwnerDeclarations, invalidExcerptCandidates, invalidProviderCandidates } = candidateDiagnostics;
   let skippedDuplicates = 0;
-  let invalidProviderCandidates = 0;
   const warnings: string[] = [];
-  const candidates: AdapterCandidate[] = [];
-  for (const rawCandidate of rawCandidates) {
-    if (!isPersistableCandidate(rawCandidate)) {
-      invalidProviderCandidates += 1;
-      continue;
-    }
-    const candidate = rawCandidate;
-    if (candidate.evidenceBasis === "owner_declaration") {
-      clampedOwnerDeclarations += 1;
-      candidates.push({ ...candidate, evidenceBasis: "agent_report" as const });
-      continue;
-    }
-    candidates.push(candidate);
-  }
 
   const existing = deps.db
     .select({ projectId: records.projectId, hash: records.recordDedupHash })
@@ -618,10 +563,6 @@ export async function extractExistingSource(
   try {
     deps.db.transaction((tx) => {
       for (const candidate of candidates) {
-        if (!excerptIds.has(candidate.excerptId)) {
-          invalidExcerptCandidates += 1;
-          continue;
-        }
         const hash = recordDedupHash({
           projectId,
           type: candidate.type,
@@ -678,11 +619,10 @@ export async function extractExistingSource(
         providerModel: providerUsage?.model ?? actualUsage?.model ?? null,
         errorCode: null,
         usageJson: JSON.stringify({
-          candidates: rawCandidates.length,
+          candidates: candidates.length + invalidProviderCandidates + invalidExcerptCandidates,
           created: createdRecordIds.length,
           skippedDuplicates,
-          invalidExcerptCandidates,
-          invalidProviderCandidates,
+          ...candidateDiagnostics,
           preflightUsage: providerUsage,
           actualUsage,
           ceilingUsd: deps.costCeilingUsd,
@@ -711,9 +651,7 @@ export async function extractExistingSource(
           jobId,
           candidateCount: createdRecordIds.length,
           skippedDuplicates,
-          invalidExcerptCandidates,
-          invalidProviderCandidates,
-          clampedOwnerDeclarations,
+          ...candidateDiagnostics,
         },
         requestId: ctx.requestId ?? null,
       });
