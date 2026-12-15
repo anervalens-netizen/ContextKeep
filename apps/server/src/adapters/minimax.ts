@@ -1,10 +1,10 @@
 import type {
-  AdapterCandidate,
   AdapterExtractResult,
   AdapterUsage,
   AdapterUsageEstimate,
   ExtractionAdapter,
 } from "@contextkeep/shared";
+import { validateCandidates } from "./candidates.js";
 import { ApiError } from "../lib/errors.js";
 import { createProviderAbortGuard } from "./abort.js";
 
@@ -363,56 +363,7 @@ export const minimaxAdapter: ExtractionAdapter = {
       );
     }
 
-    // Validate excerpt IDs against input — hallucinated IDs are dropped.
     const validExcerptIds = new Set(input.excerpts.map((e) => e.id));
-
-    const candidates: AdapterCandidate[] = [];
-    for (const raw of parsed.candidates) {
-      if (
-        !raw ||
-        typeof raw !== "object" ||
-        typeof raw.type !== "string" ||
-        typeof raw.subject !== "string" ||
-        typeof raw.text !== "string" ||
-        typeof raw.excerptId !== "string" ||
-        !["fact", "decision", "action", "constraint", "question"].includes(raw.type) ||
-        !validExcerptIds.has(raw.excerptId)
-      ) {
-        continue;
-      }
-
-      // A20: extraction MUST NOT produce owner_declaration. Clamp to
-      // agent_report (the existing A20 backstop in runImport also handles
-      // this, but we clamp here too so the adapter's output is clean).
-      const evidenceBasis =
-        raw.evidenceBasis === "owner_declaration"
-          ? "agent_report"
-          : (raw.evidenceBasis as AdapterCandidate["evidenceBasis"]);
-
-      const VALID_TASK_STATUSES = new Set([
-        "open", "in_progress", "blocked", "done", "cancelled",
-      ]);
-      const validTaskStatus = (s: unknown): s is NonNullable<AdapterCandidate["taskStatus"]> =>
-        typeof s === "string" && VALID_TASK_STATUSES.has(s);
-
-      candidates.push({
-        type: raw.type as AdapterCandidate["type"],
-        subject: raw.subject,
-        predicate: typeof raw.predicate === "string" ? raw.predicate : null,
-        valueJson: raw.valueJson ?? null,
-        text: raw.text,
-        evidenceBasis: evidenceBasis as AdapterCandidate["evidenceBasis"],
-        taskStatus: validTaskStatus(raw.taskStatus) ? raw.taskStatus : null,
-        sourceEventAt: typeof raw.sourceEventAt === "string" ? raw.sourceEventAt : null,
-        excerptId: raw.excerptId,
-        relation: raw.relation === "contradicts" ? "contradicts" : "supports",
-        confidence: typeof raw.confidence === "number" ? raw.confidence : null,
-        volatile: raw.volatile === true,
-      });
-    }
-
-    // Request-scoped: no module-global state. Return usage alongside
-    // candidates so concurrent imports cannot cross-contaminate.
-    return { candidates, usage };
+    return { ...validateCandidates(parsed.candidates, validExcerptIds), usage };
   },
 };

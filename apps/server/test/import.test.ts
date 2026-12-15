@@ -397,3 +397,60 @@ it("skips malformed provider candidates on the first import and keeps valid sibl
     }
   });
 });
+
+it("isolates malformed JSON and other invalid fields before persistence", async () => {
+  await withApp(async (t) => {
+    const extract = fakeTestAdapter.extract.bind(fakeTestAdapter);
+    const stub = vi.spyOn(fakeTestAdapter, "extract").mockImplementationOnce(async input => {
+      const result = await extract(input);
+      const valid = result.candidates[0]!;
+      const cycle: Record<string, unknown> = {};
+      cycle.self = cycle;
+      const invalid = [
+        { type: "unknown" }, { subject: " " }, { text: "\0" }, { confidence: Infinity },
+        { taskStatus: "invented" }, { relation: "unknown" }, { volatile: "false" },
+        { valueJson: 1n }, { valueJson: cycle },
+      ].map((fields, i) => ({ ...valid, text: "Rejected " + i, ...fields }));
+      return { ...result, candidates: [valid, ...invalid] as typeof result.candidates };
+    });
+    try {
+      const response = await t.post("/api/imports/text", {
+        text: "fact: A valid sibling", adapterId: "faketest",
+      });
+      expectStatus(response, 201);
+      const result = response.json<ImportResult>();
+      expect(result.candidateCount).toBe(1);
+      expect(result.warnings).toContain("9 malformed provider candidate(s) were skipped.");
+      expect(await getInboxCandidates(t)).toHaveLength(1);
+    } finally {
+      stub.mockRestore();
+    }
+  });
+});
+
+it("refuses a missing provider array and terminalizes the import job", async () => {
+  await withApp(async (t) => {
+    const stub = vi.spyOn(fakeTestAdapter, "extract").mockResolvedValueOnce({
+      candidates: null as never, usage: null,
+    });
+    try {
+      const response = await t.post("/api/imports/text", {
+        text: "fact: invalid response envelope", adapterId: "faketest",
+      });
+      expectStatus(response, 409);
+      const db = t.app.ck.deps.sqlite;
+      // The durable claim and its result job must both be closed.
+      const jobs = db.prepare(`
+        SELECT stage, error_code, json_extract(usage_json, '$.kind') AS kind
+        FROM import_jobs ORDER BY kind
+      `).all();
+      expect(jobs).toEqual([
+        { stage: "failed", error_code: "provider_malformed_output", kind: null },
+        { stage: "failed", error_code: "provider_malformed_output", kind: "initial_import_claim" },
+      ]);
+      expect(db.prepare("SELECT id FROM sources").all()).toEqual([]);
+    } finally {
+      stub.mockRestore();
+    }
+  }, { seed: false });
+});

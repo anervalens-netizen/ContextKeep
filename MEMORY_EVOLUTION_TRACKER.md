@@ -5,12 +5,15 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
-## Initial import validation follow-up
+## Import validation and audit follow-up
 
-A20 now shares the existing extraction validator before storing provider output.
-A synthetic mixed import persisted the valid candidate and reported all four
-malformed siblings. The existing ME-16 source representation and provenance
-rules are unchanged. This check covers source tests only.
+A20 applies the shared candidate contract at the provider boundary and before
+both initial import and re-extraction. Synthetic mixed batches exercise skipped
+candidates, unknown excerpts and owner declarations downgraded to agent reports.
+A4 dump import validates explicit enum values and requires supporting evidence
+for accepted records. Audit tests cover original payload versions and hashes,
+reused request IDs and rollback on audit failure. The ME-16 source representation
+and offset rules are unchanged. This work covers source tests only.
 
 ## 2026-11-29 pure differential source candidate
 

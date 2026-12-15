@@ -1,3 +1,13 @@
+import {
+  evidenceBases,
+  evidenceRelations,
+  lifecycleStates,
+  provenanceBases,
+  recordTypes,
+  reviewStatuses,
+  sourceKinds,
+  taskStatuses,
+} from "@contextkeep/shared";
 import { eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Db } from "../db/client.js";
@@ -81,11 +91,16 @@ export class DumpImportError extends ApiError {
   }
 }
 
-/** Entry point: validate + apply. */
-export function applyDump(deps: ServiceDeps, input: DumpImportInput, ctx: ActorCtx): DumpImportCounters {
+/** Entry point: validate + apply. Portable callers normalize to v1 for
+ * persistence, but the original payload identifies the audited operation. */
+export function applyDump(
+  deps: ServiceDeps,
+  input: DumpImportInput,
+  ctx: ActorCtx,
+  portable?: { version: 2 | 3; sha256: string; contract?: "portable_seed" },
+): DumpImportCounters {
   const parsed = parseDump(input.dump);
-  const dumpJson = JSON.stringify(input.dump);
-  const dumpSha256 = createHash("sha256").update(dumpJson).digest("hex");
+  const dumpSha256 = portable?.sha256 ?? createHash("sha256").update(JSON.stringify(input.dump)).digest("hex");
   const counters: DumpImportCounters = {
     accepted: 0,
     skipped: 0,
@@ -191,17 +206,18 @@ export function applyDump(deps: ServiceDeps, input: DumpImportInput, ctx: ActorC
 
     // Canonical accepted memory is evidence-backed. A portable/legacy dump may
     // contain proposed rows without evidence, but a newly imported accepted row
-    // must have at least one evidence link before this transaction can commit.
+    // must have supporting evidence, as required by the review workflow.
     for (const recordId of importedRecordIds) {
       const row = deps.sqlite.prepare(`
         SELECT r.review_status AS reviewStatus,
-               (SELECT count(*) FROM record_evidence re WHERE re.record_id = r.id) AS evidenceCount
+               (SELECT count(*) FROM record_evidence re
+                WHERE re.record_id = r.id AND re.relation = 'supports') AS evidenceCount
         FROM records r WHERE r.id = ?
       `).get(recordId) as { reviewStatus: string; evidenceCount: number } | undefined;
       if (row?.reviewStatus === "accepted" && row.evidenceCount === 0) {
         throw new DumpImportError(
           "accepted_record_without_evidence",
-          `Dump record ${recordId} is accepted but has no evidence; import refused.`,
+          `Dump record ${recordId} is accepted but has no evidence supporting it; import refused.`,
           { recordId },
         );
       }
@@ -244,25 +260,48 @@ export function applyDump(deps: ServiceDeps, input: DumpImportInput, ctx: ActorC
         { blocked: counters.blocked, errors: counters.errors },
       );
     }
+
+    // Write once, in the same transaction. Request IDs can be reused and
+    // must never be treated as identifiers for rewriting past audit events.
+    writeAudit(deps.db, {
+      actor: ctx.actor,
+      action: "import_dump.applied",
+      targetType: "store",
+      targetId: null,
+      before: null,
+      after: counters,
+      detail: {
+        mode: input.mode,
+        source: input.source,
+        version: portable?.version ?? parsed.version,
+        ...(portable ? { compatibilityEngineVersion: parsed.version } : {}),
+        ...(portable?.contract ? { contract: portable.contract } : {}),
+      },
+      requestId: ctx.requestId ?? null,
+    });
   })();
 
   // Exact reseeds can restore every project version unchanged. Invalidate only
   // after success; a later outer rollback may harmlessly discard old caches.
   if (input.mode === "reset") advanceDatabaseGeneration(deps.db);
 
-  writeAudit(deps.db, {
-    actor: ctx.actor,
-    action: "import_dump.applied",
-    targetType: "store",
-    targetId: null,
-    before: null,
-    after: counters,
-    detail: { mode: input.mode, source: input.source, version: parsed.version },
-    requestId: ctx.requestId ?? null,
-  });
-
   return counters;
 }
+
+// These are linked entities. Reject invalid enum values before resolving IDs
+// so their evidence or supersessions cannot attach to other rows in a merge.
+// Older seeds omitted some fields and used manual/document for source metadata.
+const dumpEnums: Record<string, Record<string, readonly unknown[]>> = {
+  projects: { lifecycle: lifecycleStates },
+  sources: { kind: [...sourceKinds, "manual"], provenanceBasis: [...provenanceBases, "document"] },
+  records: {
+    type: recordTypes,
+    reviewStatus: reviewStatuses,
+    evidenceBasis: evidenceBases,
+    taskStatus: [...taskStatuses, null],
+  },
+  recordEvidence: { relation: evidenceRelations },
+};
 
 function parseDump(dump: unknown): RawDump {
   if (!dump || typeof dump !== "object") {
@@ -284,6 +323,18 @@ function parseDump(dump: unknown): RawDump {
   for (const k of ["projects", "sources", "sourceExcerpts", "records", "recordEvidence", "supersessions"] as const) {
     if (!Array.isArray(d[k])) {
       throw new DumpImportError("invalid_dump", `dump.${k} must be an array.`);
+    }
+  }
+  for (const [table, fields] of Object.entries(dumpEnums)) {
+    const rows = d[table] as unknown[];
+    const checks = Object.entries(fields);
+    for (const [index, row] of rows.entries()) {
+      if (!isObject(row)) continue; // existing row validation handles malformed containers
+      for (const [key, allowed] of checks) {
+        if (Object.hasOwn(row, key) && !allowed.includes(row[key])) {
+          throw new DumpImportError("invalid_dump", `Invalid value in dump.${table}[${index}].${key}.`);
+        }
+      }
     }
   }
   return d as unknown as RawDump;
