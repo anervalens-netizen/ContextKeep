@@ -13,9 +13,12 @@ function tokens(text: string): string[] {
   // Preserve paths, hostnames, dates and versions as whole tokens. A sentence
   // terminator must not turn a short name into a different word.
   return text.normalize("NFKC").toLowerCase()
-    // Drop only an attached possessive or contracted 's. Keep the name
-    // itself and any standalone "s" subject to the normal vocabulary check.
-    .replace(/([\p{L}\p{N}])['’]s(?![\p{L}\p{N}])/gu, "$1")
+    // Expand known negative contractions. Negation changes the meaning of
+    // this affirmative fixture, so keep "not" visible for review.
+    .replace(/(?<![\p{L}\p{N}])(wo|ca|sha|ai|is|are|was|were|do|does|did|have|has|had|could|would|should|must|might|need|dare)n['’]t(?![\p{L}\p{N}])/gu, "not")
+    // Remove only attached grammatical endings. Keep unknown names,
+    // numbers and standalone short tokens subject to the vocabulary check.
+    .replace(/(?<=[\p{L}\p{N}])['’](?:s|ll|re|ve|d|m)(?![\p{L}\p{N}])/gu, "")
     .match(/\/?[\p{L}\p{N}]+(?:[./-][\p{L}\p{N}]+)*/gu) ?? [];
 }
 
