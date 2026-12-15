@@ -787,6 +787,7 @@ describe("M2.5: deepseek provider adapter (server-side only, mocked transport)",
                           type: "fact",
                           subject: "first",
                           text: "first",
+                          evidenceBasis: "document",
                           excerptId: TEST_EXCERPT_ID,
                         },
                       ],
@@ -813,6 +814,7 @@ describe("M2.5: deepseek provider adapter (server-side only, mocked transport)",
                           type: "fact",
                           subject: "second",
                           text: "second",
+                          evidenceBasis: "observed_technical",
                           excerptId: TEST_EXCERPT_ID,
                         },
                       ],
@@ -837,6 +839,8 @@ describe("M2.5: deepseek provider adapter (server-side only, mocked transport)",
     expect(r2.usage!.outputTokens).toBe(111);
     expect(r1.candidates[0]!.text).toBe("first");
     expect(r2.candidates[0]!.text).toBe("second");
+    expect(r1.candidates[0]!.evidenceBasis).toBe("document");
+    expect(r2.candidates[0]!.evidenceBasis).toBe("observed_technical");
   });
 
   it("(17b) concurrent pipeline imports keep usage bound to their own job", async () => {
