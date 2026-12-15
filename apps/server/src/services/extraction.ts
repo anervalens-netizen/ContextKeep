@@ -41,7 +41,7 @@ function throwIfExtractionAborted(signal?: AbortSignal): void {
  * contract says otherwise. Validate every field that can reach a NOT NULL,
  * enum-like, or JSON persistence boundary before opening the SQL transaction.
  */
-function isPersistableCandidate(value: unknown): value is AdapterCandidate {
+export function isPersistableCandidate(value: unknown): value is AdapterCandidate {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
   return (

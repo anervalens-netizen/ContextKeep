@@ -10,6 +10,7 @@ import { isoOrNull, nowIso } from "../lib/time.js";
 import { AdapterDisabledError, type AdapterRegistry } from "../adapters/registry.js";
 import { writeAudit } from "./audit.js";
 import { bumpProjectWorkingMemoryVersion } from "./content-version.js";
+import { isPersistableCandidate } from "./extraction.js";
 import { chunkText } from "./chunk.js";
 import { normalizeText } from "./normalize.js";
 import { diceSimilarity, NEAR_DUPLICATE_THRESHOLD, shingles } from "./similarity.js";
@@ -424,7 +425,12 @@ export async function runImport(
 
   const warnings: string[] = [];
   let clamped = 0;
-  const candidates = rawCandidates.map((c) => {
+  const persistable = rawCandidates.filter(isPersistableCandidate);
+  const invalidProviderCandidates = rawCandidates.length - persistable.length;
+  if (invalidProviderCandidates > 0) {
+    warnings.push(`${invalidProviderCandidates} malformed provider candidate(s) were skipped.`);
+  }
+  const candidates = persistable.map((c) => {
     if (c.evidenceBasis === "owner_declaration") {
       clamped++;
       return { ...c, evidenceBasis: "agent_report" as const };
@@ -587,6 +593,7 @@ export async function runImport(
       providerModel: providerUsage?.model ?? null,
       usageJson: {
         candidates: rawCandidates.length,
+        invalidProviderCandidates,
         created: createdRecordIds.length,
         skippedDuplicates,
         ...(providerUsage

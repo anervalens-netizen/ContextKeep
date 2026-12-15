@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { fakeTestAdapter } from "../src/adapters/faketest.js";
+import { describe, expect, it, vi } from "vitest";
 import { records, sources } from "../src/db/schema.js";
 import { chunkText } from "../src/services/chunk.js";
 import { normalizeText } from "../src/services/normalize.js";
@@ -368,5 +369,31 @@ describe("M2 §12 item 13: provider cost ceiling is enforced before extraction",
       expect(r.providerUsage!.estCostUsd).toBeCloseTo(0.05, 6);
       expect(r.candidateCount).toBe(1);
     });
+  });
+});
+
+it("skips malformed provider candidates on the first import and keeps valid siblings", async () => {
+  await withApp(async (t) => {
+    const extract = fakeTestAdapter.extract.bind(fakeTestAdapter);
+    const stub = vi.spyOn(fakeTestAdapter, "extract").mockImplementationOnce(async input => {
+      const result = await extract(input);
+      const valid = result.candidates[0]!;
+      const invalid = ["invented", null, undefined].map((evidenceBasis, i) => ({
+        ...valid, text: "Rejected sample " + i, evidenceBasis
+      }));
+      return { ...result, candidates: [valid, ...invalid, null] as typeof result.candidates };
+    });
+    try {
+      const response = await t.post("/api/imports/text", {
+        text: "fact: A sample import with mixed candidates", adapterId: "faketest"
+      });
+      expectStatus(response, 201, "mixed import");
+      const result = response.json<ImportResult>();
+      expect(result.candidateCount).toBe(1);
+      expect(result.warnings).toContain("4 malformed provider candidate(s) were skipped.");
+      expect(await getInboxCandidates(t)).toHaveLength(1);
+    } finally {
+      stub.mockRestore();
+    }
   });
 });

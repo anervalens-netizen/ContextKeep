@@ -5,6 +5,13 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## Initial import validation follow-up
+
+A20 now shares the existing extraction validator before storing provider output.
+A synthetic mixed import persisted the valid candidate and reported all four
+malformed siblings. The existing ME-16 source representation and provenance
+rules are unchanged. This check covers source tests only.
+
 ## 2026-11-29 pure differential source candidate
 
 The [domain adapter](scripts/differential/README.md) adds 30 synthetic
