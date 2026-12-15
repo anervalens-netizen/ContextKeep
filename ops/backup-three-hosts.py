@@ -200,25 +200,57 @@ def prune(root, single=False, runtime_root=None):
     recent=marker.exists() and 0 <= time.time()-marker.stat().st_mtime < 86400
     if recent and not expired:
         return
+    # Keep this helper inside prune: the standby receives only this function.
+    # Match restore-snapshot.unpack_snapshot without extracting files to disk.
+    def retained_manifest(snapshot):
+        from pathlib import PurePosixPath
+        if snapshot.is_symlink() or not snapshot.is_file():
+            raise ValueError('Unsafe retained snapshot')
+        seen=set();manifest=None;db_hash=None
+        # Extract by member as we iterate. Looking up members by name can
+        # force a second gzip pass through the database.
+        with tarfile.open(snapshot,'r:gz') as archive:
+            for member in archive:
+                name=member.name.rstrip('/')
+                path=PurePosixPath(name)
+                if (not path.parts or name.startswith('/') or '..' in path.parts or '\\' in name
+                        or name!=str(path) or name in seen
+                        or not (member.isfile() or member.isdir() or member.issym() or member.islnk())):
+                    raise ValueError('Unsafe or duplicate retained snapshot member')
+                seen.add(name)
+                if name not in {'store.sqlite','manifest.json'}:continue
+                if not member.isfile() or (name=='manifest.json' and member.size>1048576):
+                    raise ValueError('Unsafe retained snapshot file')
+                stream=archive.extractfile(member)
+                if stream is None:raise ValueError('Unreadable retained snapshot file')
+                with stream:
+                    if name=='manifest.json':
+                        payload=stream.read()
+                        if len(payload)!=member.size:raise ValueError('Truncated retained manifest')
+                        manifest=json.loads(payload.decode('utf-8'))
+                    else:
+                        digest=hashlib.sha256();size=0
+                        for block in iter(lambda:stream.read(1048576),b''):
+                            digest.update(block);size+=len(block)
+                        if size!=member.size:raise ValueError('Truncated retained database')
+                        db_hash=digest.hexdigest()
+        if not isinstance(manifest,dict):raise ValueError('Missing or invalid retained manifest')
+        if db_hash is None or manifest.get('db_sha256')!=db_hash:
+            raise ValueError('Missing retained database or hash mismatch')
+        counts=manifest.get('counts')
+        if (not isinstance(counts,dict) or set(counts)!={'projects','records','sources'}
+                or any(type(n) is not int or n<0 for n in counts.values())):
+            raise ValueError('Invalid retained snapshot counts')
+        release=manifest.get('release')
+        if not isinstance(release,str) or not release or release in {'.','..'} or '/' in release or '\\' in release:
+            raise ValueError('Invalid retained snapshot release')
+        return manifest
+
     # Runtime archives are shared by many snapshots. Remove only unreferenced
     # archives after every retained snapshot has a matching, verified runtime.
     runtime_refs={}
     for snapshot in keep:
-        if snapshot.is_symlink() or not snapshot.is_file():
-            raise ValueError('Unsafe retained snapshot')
-        # A name lookup scans to the end and can force a second gzip pass.
-        # Read the manifest in one pass and reject ambiguous recovery metadata.
-        manifest=None
-        with tarfile.open(snapshot,'r:gz') as archive:
-            for member in archive:
-                if member.name.rstrip('/')!='manifest.json':continue
-                if manifest is not None or not member.isfile() or member.size>1048576:
-                    raise ValueError('Unsafe or duplicate retained manifest')
-                with archive.extractfile(member) as stream:
-                    manifest=json.load(stream)
-                if not isinstance(manifest,dict):
-                    raise ValueError('Invalid retained manifest')
-        if manifest is None:raise ValueError('Missing retained manifest')
+        manifest=retained_manifest(snapshot)
         name=manifest.get('runtime_kit')
         if not isinstance(name,str) or not re.fullmatch(r'runtime-[A-Za-z0-9._-]+\.tar\.gz',name):
             raise ValueError('Unsafe retained runtime kit name')

@@ -3,6 +3,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import re
@@ -995,13 +996,19 @@ class RuntimeDataIdentityTests(unittest.TestCase):
 retention=load('contextkeep-minimal-retention')
 
 class RetentionIntegrityTests(unittest.TestCase):
-    def snapshot(self, path, kit, *, duplicate_manifest=False):
-        manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,"runtime_sha256":retention.digest(kit)}
-        members=[("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]
-        if duplicate_manifest:members.append(members[-1])
+    def write_members(self, path, members):
         with tarfile.open(path,"w:gz") as out:
             for name,data in members:
                 member=tarfile.TarInfo(name);member.size=len(data);out.addfile(member,io.BytesIO(data))
+
+    def snapshot(self, path, kit, *, duplicate_manifest=False):
+        manifest={"db_sha256":hashlib.sha256(b"database").hexdigest(),"runtime_kit":kit.name,
+                  "runtime_sha256":retention.digest(kit),"release":"fixture",
+                  "counts":{"projects":1,"records":2,"sources":3}}
+        members=[("store.sqlite",b"database"),("manifest.json",json.dumps(manifest).encode())]
+        if duplicate_manifest:members.append(members[-1])
+        self.write_members(path,members)
+        return manifest
 
     def fixture(self, root, runtime):
         runtime.mkdir(); kit=runtime/"runtime-fixture.tar.gz";kit.write_bytes(b"runtime")
@@ -1061,6 +1068,45 @@ class RetentionIntegrityTests(unittest.TestCase):
                 self.assertEqual(len(list(root.glob("snapshot-*"))),96)
                 with mock.patch.object(tarfile,"open",side_effect=AssertionError("unexpected archive read")):
                     backup.prune(root,runtime_root=runtime)
+
+    def test_replica_checks_daily_snapshots_outside_recent_window_before_deletion(self):
+        # Exercise the same self-contained function sent to the standby.
+        remote={}
+        exec("from pathlib import Path\n"+inspect.getsource(backup.prune),remote)
+        with tempfile.TemporaryDirectory() as d:
+            root=P(d)
+            kit=root/"runtime-fixture.tar.gz";kit.write_bytes(b"runtime")
+            old=root/"snapshot-20261008T120000Z.tar.gz"
+            manifest=self.snapshot(old,kit)
+            previous=old.read_bytes()
+            for i in range(96):
+                shutil.copyfile(old,root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
+            daily=root/"snapshot-20261007T130000Z.tar.gz"
+            (root/".runtime-prune-last").touch()
+            store=("store.sqlite",b"database")
+            def meta(value):return ("manifest.json",json.dumps(value).encode())
+            valid=meta(manifest)
+            for fault,members in [
+                ("missing database",[valid]),
+                ("database hash mismatch",[valid,("store.sqlite",b"changed")]),
+                ("duplicate database",[store,valid,store]),
+                ("aliased manifest",[store,valid,("./manifest.json",valid[1])]),
+                ("unsafe auxiliary path",[store,valid,("../extra",b"unsafe")]),
+                ("missing counts",[store,meta({k:v for k,v in manifest.items() if k!="counts"})]),
+                ("invalid count",[store,meta({**manifest,"counts":{**manifest["counts"],"projects":True}})]),
+                ("missing release",[store,meta({k:v for k,v in manifest.items() if k!="release"})]),
+                ("unsafe release",[store,meta({**manifest,"release":"../other"})]),
+            ]:
+                with self.subTest(fault=fault):
+                    old.write_bytes(previous)
+                    self.write_members(daily,members)
+                    with self.assertRaises(ValueError):remote["prune"](root)
+                    self.assertEqual(old.read_bytes(),previous)
+                    self.assertEqual(kit.read_bytes(),b"runtime")
+            self.write_members(daily,[valid,store])
+            remote["prune"](root)
+            self.assertTrue(daily.is_file())
+            self.assertFalse(old.exists())
 
     def test_nas_keeps_one_matching_pair_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
