@@ -4,6 +4,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { loadConfig, type AppConfig } from "../src/config.js";
+import { initializeMemoryLedger } from "../src/services/memory-ledger.js";
 import { seedDemo } from "../src/seed.js";
 
 export interface InjectResult {
@@ -52,6 +53,7 @@ export async function makeTestApp(opts: { memoryAI?: AppConfig["memoryAI"]; seed
     },
     { memoryAI: opts.memoryAI },
   );
+  if (opts.memoryAI) initializeMemoryLedger(dataDir, new Date().toISOString().slice(0, 7), 0);
   const app = await buildApp({ config, logger: false });
 
   // First-run setup + login (single-user owner auth).

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SearchResultDto } from "@contextkeep/shared";
 import { projects, records } from "../src/db/schema.js";
 import { hybridPlan, type VectorCache } from "../src/services/memory-hybrid.js";
+import { memoryRedactor } from "../src/services/memory-runtime.js";
 import type { MemoryAI } from "../src/services/memory-openai.js";
 import { search } from "../src/services/search.js";
 import { makeTestApp, type TestApp } from "./helpers.js";
@@ -232,6 +233,19 @@ describe("ME-39 bounded semantic retrieval", () => {
     }
   });
 
+  it("preserves a lexical page when a benign token status is withheld", async () => {
+    const { add, plan, ai } = await fixture();
+    const id = add({ text: "Reset token: expired" });
+    add({ text: "New credential needed" });
+    const result = (await plan({ q: "reset", limit: 1 }, memoryRedactor([])))();
+    expect(result.records.map((r) => r.id)).toEqual([id]);
+    expect(result.ranking?.notes.join(" ")).toContain(
+      "local ranking preserved",
+    );
+    expect(ai.embed).not.toHaveBeenCalled();
+    expect(ai.decide).not.toHaveBeenCalled();
+  });
+
   it("never embeds redacted or blank rows, including a secret crossing the clipping boundary", async () => {
     const { add, plan, ai } = await fixture();
     add({ text: "a ".repeat(238) + " password=" + "synthetic".repeat(5) });
@@ -242,6 +256,7 @@ describe("ME-39 bounded semantic retrieval", () => {
     const batch = vi.mocked(ai.embed).mock.calls[0]![0];
     expect(batch).toHaveLength(2);
     expect(batch[1]).toContain("Visible copy");
+    expect(result.ranking?.notes.join(" ")).toContain("privacy filter");
   });
 
   it("reserves dense slots when lexical results fill the page, preserving saturation and the result limit", async () => {

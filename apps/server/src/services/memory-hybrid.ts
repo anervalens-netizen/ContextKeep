@@ -115,6 +115,8 @@ function collect(
   const candidates: Candidate[] = [];
   const saturated = new Set<Section>();
   const revisions: unknown[] = [];
+  let withheld = false;
+  let protectedHit = false;
   for (const section of sections) {
     const primary = new Map(lexical[section].map((row) => [row.id, row]));
     for (const row of expanded[section]) {
@@ -138,7 +140,14 @@ function collect(
       if (!version || version.outsideProject) continue;
       if (!eligible(row, section, input)) continue;
       const text = outbound(row.subject + "\n" + row.text, sanitize);
-      if (!text) continue;
+      if (!text) {
+        withheld = true;
+        // A redacted lexical hit must not be displaced by other rows
+        // just because only those rows can be ranked remotely.
+        if (lexical[section].some((hit) => hit.id === row.id))
+          protectedHit = true;
+        continue;
+      }
       revisions.push([
         version.version,
         row.revision,
@@ -154,8 +163,22 @@ function collect(
       });
     }
   }
-  const signature = JSON.stringify([project, revisions, candidates]);
-  return { candidates, saturated, signature, lexical, recent };
+  const signature = JSON.stringify([
+    project,
+    revisions,
+    candidates,
+    withheld,
+    protectedHit,
+  ]);
+  return {
+    candidates,
+    saturated,
+    signature,
+    lexical,
+    recent,
+    withheld,
+    protectedHit,
+  };
 }
 
 /** Fuse lexical and dense ranks per authority bucket. Reserve half the shortlist
@@ -242,6 +265,14 @@ export async function hybridPlan(
   if (!query) return fallback;
 
   const pool = deps.sqlite.transaction(() => collect(deps, input, sanitize))();
+  if (pool?.protectedHit || (pool?.withheld && !pool.candidates.length))
+    return () => {
+      const result = fallback();
+      result.ranking?.notes.push(
+        "ME-39: local ranking preserved because the privacy filter withheld candidates.",
+      );
+      return result;
+    };
   if (!pool?.candidates.length) return fallback;
   const { candidates, signature } = pool;
   const missing = candidates.filter((c) => {
@@ -351,6 +382,10 @@ export async function hybridPlan(
         const evidence = loadEvidenceFor(deps.db, [...added.keys()]);
         for (const [id, row] of added) row.evidence = evidence.get(id) ?? [];
       }
+      if (current.withheld)
+        result.ranking?.notes.push(
+          "ME-39: the privacy filter withheld some candidates from remote ranking. Use localOnly for local matches.",
+        );
       result.ranking?.notes.push(
         "ME-39: bounded lexical and recent candidates, embedding fusion and relevance decisions within authority and time tiers. Semantic coverage is partial.",
       );

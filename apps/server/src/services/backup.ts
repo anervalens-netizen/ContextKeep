@@ -690,9 +690,16 @@ function restoreLocked(
     verifyBackup(stagedPath);
     const fd = fs.openSync(stagedPath, "r");
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    const victims = fs.readdirSync(opts.dataDir).filter(
-      (f) => !f.startsWith(".trash-") && f !== path.basename(stageDir) && !isDirectoryLockFile(f),
-    );
+    // Restoring an older store must not rewind the current spending ledger.
+    // Preserve only a real directory, never a symlink. An explicit wipe still
+    // removes it after successful promotion and verification.
+    const victims = fs.readdirSync(opts.dataDir, { withFileTypes: true })
+      .filter((entry) => {
+        const name = entry.name;
+        if (!opts.hardWipe && name === "memory-cost" && entry.isDirectory()) return false;
+        return !name.startsWith(".trash-") && name !== path.basename(stageDir) && !isDirectoryLockFile(name);
+      })
+      .map((entry) => entry.name);
     if (victims.length) {
       trashDir = fs.mkdtempSync(path.join(opts.dataDir, ".trash-"));
       for (const file of victims) {

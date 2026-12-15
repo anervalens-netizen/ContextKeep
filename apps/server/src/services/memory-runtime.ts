@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import Database from "better-sqlite3";
+import { openMemoryLedger } from "./memory-ledger.js";
+import type Database from "better-sqlite3";
 import { ApiError } from "../lib/errors.js";
 import { memoryAiOperations, memoryAiSpend } from "../lib/telemetry.js";
 import { safeText } from "./redaction.js";
@@ -60,18 +59,10 @@ export class MemoryBudget {
   ) {}
   private open() {
     if (!this.db) {
-      const dir = path.join(this.dataDir, "memory-cost");
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const db = new Database(path.join(dir, "usage.sqlite"), { timeout: 100 });
       try {
-        db.pragma("synchronous = FULL");
-        db.exec(
-          "CREATE TABLE IF NOT EXISTS costs (month TEXT PRIMARY KEY, held INTEGER NOT NULL CHECK(held>=0), used INTEGER NOT NULL CHECK(used>=0)) STRICT",
-        );
-        this.db = db;
-      } catch (error) {
-        db.close();
-        throw error;
+        this.db = openMemoryLedger(this.dataDir);
+      } catch {
+        throw new MemoryAIError("budget");
       }
     }
     return this.db;

@@ -12,8 +12,12 @@ Set `CK_MEMORY_AI_PROJECTS` to a comma-separated allowlist of project UUIDs.
 A literal `*` includes future projects too. A missing list, missing key, or
 zero budget disables assistance. Existing import adapters and their costs are
 independent. Check the installed capabilities after restarting the service.
-The server must be able to create a private `memory-cost` subdirectory of its
-configured data directory.
+Before first use, initialize the ledger once as the server account, with a
+private data directory. From the built server directory run
+`node dist/cli/init-memory-ledger.js <absolute-data-dir> <UTC-YYYY-MM> <committed-micro-USD>`.
+Supply the current UTC month and all costs already used or still pending this
+month, in integer millionths of a dollar. Use zero only for a new allowance.
+The command refuses to overwrite a file. Never rerun it to reset spending.
 
 Only enable projects whose records may be processed by OpenAI. This includes
 eligible project text already accessible to authenticated memory clients.
@@ -46,6 +50,8 @@ capable tools carry an open-world annotation and can incur a cost on every call.
   Preserve scope, review status, task state, validity and evidence versions.
   Look for ME-39 in ranking notes. Missing candidates beyond this bounded
   window are possible. Semantic search does not cover the entire archive.
+  Privacy filters may also exclude benign prose. A withheld lexical hit
+  preserves the local page. Ranking notes flag exclusions without naming rows.
 - The process caches up to 4,096 document vectors for at most 30 minutes of
   reuse. Keys bind model, dimension, index version, project, cursors, record
   identity and sanitized text. Queries are never cached. Every candidate must
@@ -73,9 +79,14 @@ rounded up in microdollars. Review prices before changing models or using specia
 pricing. This ledger estimates standard cost, independently of invoices, taxes,
 other API users and other adapters. A timeout without a receipt keeps the
 reservation until the month ends. Aggregate held and used amounts live in
-`memory-cost/usage.sqlite`. Preserve the ledger across restarts, migrations
-and recovery. A reset would lose the month's reservations. If missing after
-a restore, disable assistance until the remaining allowance is reconciled.
+`memory-cost/usage.sqlite`. Preserve this separate ledger across restarts and
+migrations. A normal local restore keeps the existing ledger. An explicit
+`--wipe` removes it. A primary database snapshot does not contain the ledger.
+Archive it separately with SQLite online backup and protect the copy as private.
+A missing or uninitialized ledger blocks paid requests and leaves local search
+available. Before recovery, stop paid use and reconcile current usage including
+pending requests. Never roll back to an older allowance. If the total cannot
+be established, keep assistance disabled for the remainder of the UTC month.
 
 No network request holds a database transaction open. Limit concurrent work to
 four operations. Search has a six-second deadline and analysis has twenty

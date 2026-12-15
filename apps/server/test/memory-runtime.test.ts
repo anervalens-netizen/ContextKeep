@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, linkSync, truncateSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { initializeMemoryLedger } from "../src/services/memory-ledger.js";
 import { loadConfig } from "../src/config.js";
 import {
   MemoryBudget,
@@ -162,8 +163,46 @@ describe("OpenAI memory policy, accounting and end-to-end MCP", () => {
       ),
     ).toBe("[email] [url] [path] [ip] [id]");
   });
+  it("requires explicit reconciliation and cannot reinitialize or follow a replaced ledger", () => {
+    const dir = temp();
+    const month = new Date().toISOString().slice(0, 7);
+    const file = path.join(dir, "memory-cost", "usage.sqlite");
+    const a = new MemoryBudget(dir, 1000);
+    expect(() => a.interaction()(1)).toThrow("budget");
+    expect(() => initializeMemoryLedger(dir, "2000-01", 0)).toThrow();
+    expect(() => initializeMemoryLedger(dir, month, -1)).toThrow();
+    initializeMemoryLedger(dir, month, 997);
+    expect(() => initializeMemoryLedger(dir, month, 0)).toThrow();
+    expect(() => a.interaction()(4)).toThrow("budget");
+    a.interaction()(3);
+    a.close();
+    const duplicate = path.join(dir, "link");
+    linkSync(file, duplicate);
+    expect(() => a.interaction()(1)).toThrow("budget");
+    rmSync(duplicate);
+    truncateSync(file);
+    expect(() => a.interaction()(1)).toThrow("budget");
+  });
+  it("keeps local search on a fresh restore without a ledger and never contacts the provider", async () => {
+    const { call, args, t, projectId, taskId } = await fixture();
+    rmSync(path.join(t.dataDir, "memory-cost"), { recursive: true });
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    const input = { ...args, q: "wind turbines" };
+    const expected = await call("search_context", {
+      ...input,
+      localOnly: true,
+    });
+    expect(expected.records).toHaveLength(1);
+    expect(await call("search_context", input)).toEqual(expected);
+    expect(
+      (await call("analyze_memory", { projectId, taskId })).error.code,
+    ).toBe("memory_ai_budget");
+    expect(request).not.toHaveBeenCalled();
+  });
   it("reserves atomically across clients, restarts and ambiguous provider outcomes", () => {
     const dir = temp();
+    initializeMemoryLedger(dir, new Date().toISOString().slice(0, 7), 0);
     const a = new MemoryBudget(dir, 1000),
       b = new MemoryBudget(dir, 1000);
     const settle = a.interaction()(900);
