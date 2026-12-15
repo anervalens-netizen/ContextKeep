@@ -267,6 +267,26 @@ class BackupWorkflowTests(unittest.TestCase):
         self.assertTrue(self.status()['publication']['dell']['ok'])
         self.assertEqual(json.loads((self.remote/'status.json').read_text()),self.status())
 
+    def test_transfer_errors_do_not_publish_private_command_arguments(self):
+        for stage in ("copy","prune","publication"):
+            with self.subTest(stage=stage):
+                self.now+=dt.timedelta(minutes=15)
+                original=self.runner
+                def runner(args,**kwargs):
+                    fail=(stage=="copy" and args[0]=="rsync" and not args[-2].endswith("status.json") or
+                          stage=="prune" and args[0]=="ssh" and args[-1]=="python3 -" or
+                          stage=="publication" and args[0]=="rsync" and args[-2].endswith("status.json"))
+                    if fail:raise RuntimeError("sensitive-command-target")
+                    return original(args,**kwargs)
+                out=io.StringIO()
+                with mock.patch.object(self,"runner",side_effect=runner),contextlib.redirect_stdout(out),self.assertRaises(SystemExit) as failure:
+                    self.invoke()
+                self.assertEqual(failure.exception.code,1)
+                self.assertNotIn("sensitive-command-target",out.getvalue())
+                for root in (self.base,self.nas,self.remote):
+                    self.assertNotIn("sensitive-command-target",(root/"status.json").read_text())
+                self.assertFalse(self.status()["copies"]["dell"]["ok"])
+
     def test_primary_retention_failure_is_published_without_running_standby_retention(self):
         for root in (self.remote,self.nas):
             put(root/'status.json',json.dumps({'copies':{'server':{'ok':True}}}))

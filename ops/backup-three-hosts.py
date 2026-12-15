@@ -403,6 +403,9 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
         if 'restore_test' in old:status['restore_test']=old['restore_test']
     remote_target=profile['dell_target'] if profile is not None else 'operator@100.64.0.142'
     remote_dir=profile['dell_dir'] if profile is not None else '/home/operator/backups/contextkeep'
+    # Only controlled error categories belong in replicated status files.
+    # SSH, rsync and filesystem exceptions can carry private arguments.
+    class CopyFailure(Exception):pass
     for target in ['dell','nas']:
         try:
             if target=='dell':
@@ -412,10 +415,10 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                 run(['rsync','-a','--timeout=60',str(kit),str(archive),remote+':'+shlex.quote(dest+'/')])
                 for p,h in [(kit,kit_hash),(archive,ah)]:
                     actual=run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',remote,'sha256sum -- '+shlex.quote(dest+'/'+p.name)]).split()[0]
-                    if actual!=h:raise ValueError('Dell hash mismatch: '+p.name)
+                    if actual!=h:raise CopyFailure('Dell hash mismatch')
                 path=dest+'/'+archive.name
             else:
-                if not mounted(nas_mount):raise RuntimeError('NAS mount missing')
+                if not mounted(nas_mount):raise CopyFailure('NAS mount missing')
                 dest=NAS;dest.mkdir(parents=True,exist_ok=True)
                 for p,h in [(kit,kit_hash),(archive,ah)]:
                     out=dest/p.name
@@ -425,11 +428,13 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                             shutil.copyfile(p,part);os.replace(part,out)
                         finally:
                             part.unlink(missing_ok=True)
-                    if digest(out)!=h:raise ValueError('NAS hash mismatch: '+p.name)
+                    if digest(out)!=h:raise CopyFailure('NAS hash mismatch')
                 path=str(dest/archive.name);prune(dest,single=True)
             status['copies'][target]={'ok':True,'verified_at':now.isoformat(),'path':path,'sha256':ah,'runtime_sha256':kit_hash}
-        except Exception as e:
-            status['copies'][target]={'ok':False,'error':type(e).__name__+': '+str(e)[:250]}
+        except CopyFailure as e:
+            status['copies'][target]={'ok':False,'error':str(e)}
+        except Exception:
+            status['copies'][target]={'ok':False,'error':'Backup transfer or verification failed'}
         write(STATUS,status)
     try:
         prune(BASE,runtime_root=kit_dir)
@@ -443,8 +448,8 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
         try:
             code="from pathlib import Path\n"+__import__('inspect').getsource(prune)+f"\nprune(Path({remote_dir!r}))"
             run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',remote_target,'python3 -'],input=code)
-        except Exception as e:
-            status['copies']['dell'].update(ok=False,error='Retention failed: '+str(e)[:250])
+        except Exception:
+            status['copies']['dell'].update(ok=False,error='Retention failed')
     targets=['dell','nas']
     status['publication']={target:{'ok':True} for target in ['server',*targets]}
     # Outcomes only move from success to failure. If a later publication fails,
@@ -461,8 +466,8 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
                 else:
                     if not mounted(nas_mount):raise RuntimeError('NAS mount missing for status publication')
                     write(NAS/'status.json',status)
-            except Exception as e:
-                message='Status publication failed: '+str(e)[:250]
+            except Exception:
+                message='Status publication failed'
                 status['publication'][target].update(ok=False,error=message)
                 status['copies'][target]['ok']=False
                 status['copies'][target].setdefault('error',message)
