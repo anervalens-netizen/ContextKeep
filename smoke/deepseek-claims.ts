@@ -13,6 +13,9 @@ function tokens(text: string): string[] {
   // Preserve paths, hostnames, dates and versions as whole tokens. A sentence
   // terminator must not turn a short name into a different word.
   return text.normalize("NFKC").toLowerCase()
+    // Drop only an attached possessive or contracted 's. Keep the name
+    // itself and any standalone "s" subject to the normal vocabulary check.
+    .replace(/([\p{L}\p{N}])['’]s(?![\p{L}\p{N}])/gu, "$1")
     .match(/\/?[\p{L}\p{N}]+(?:[./-][\p{L}\p{N}]+)*/gu) ?? [];
 }
 
