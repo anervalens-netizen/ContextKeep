@@ -616,10 +616,10 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
   const projectRows = includeDiscovery ? projectRowsForQuery(db, q, limit, input.projectId ?? null) : [];
   const sourcesOut = includeDiscovery ? sourcesForQuery(db, q, 20, input.projectId ?? null) : [];
 
-  const evidenceMap = q
+  const evidenceMap = q || input.hydrateEvidence === false
     ? new Map(canonicalMatches.map((item) => [item.row.id, item.evidence] as const))
     : loadEvidenceFor(db, recordRows.map((r) => r.id));
-  const workingEvidenceMap = q
+  const workingEvidenceMap = q || input.hydrateEvidence === false
     ? new Map(workingMatches.map((item) => [item.row.id, item.evidence] as const))
     : loadEvidenceFor(db, workingRows.map((r) => r.id));
   const recordDtos = attachProjectNames(db, recordRows, evidenceMap);

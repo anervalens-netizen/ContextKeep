@@ -94,3 +94,15 @@ export async function initTelemetry(config: AppConfig): Promise<() => Promise<vo
     await provider.shutdown();
   };
 }
+
+export const memoryAiOperations = new client.Counter({
+  name: "ck_memory_ai_operations_total",
+  help: "Scoped memory assistance outcomes, without project or prompt labels.",
+  labelNames: ["operation", "outcome"] as const,
+  registers: [registry],
+});
+export const memoryAiSpend = new client.Counter({
+  name: "ck_memory_ai_estimated_micro_usd_total",
+  help: "Settled memory API usage at configured rates, excluding outstanding reservations.",
+  registers: [registry],
+});

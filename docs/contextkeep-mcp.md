@@ -8,7 +8,12 @@
 > [Execution evidence](VERIFICATION_EVIDENCE.md). The host widget is v7.4;
 > older installed resource reads remain available.
 
-MCP interface version: 2.25.0. Supported protocol contract: 2026-07-28.
+MCP interface version: 2.26.0. Supported protocol contract: 2026-07-28.
+
+See [optional OpenAI memory assistance](mcp/openai-memory.md) for project allowlists,
+`search_context.localOnly`, model use, budget and fallback. When available,
+use `analyze_memory` to check a handoff for conflicting or repeated claims.
+Keep the protected `resume_task` and its explicit nulls authoritative.
 Read `get_capabilities` for the installed version; a source contract is not
 deployment evidence. The bundled workflow procedures are also discoverable through
 [Skills over MCP](mcp/workflow-skills.md); installed plugin skills remain available.

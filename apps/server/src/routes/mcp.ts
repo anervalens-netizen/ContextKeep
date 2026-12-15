@@ -1,3 +1,4 @@
+import { MemoryRuntime } from "../services/memory-runtime.js";
 import path from "node:path";
 import { WORKFLOW_SKILLS_CAPABILITIES, workflowSkillCatalog } from "../mcp/workflow-skills.js";
 import { PANEL_SETTINGS_CAPABILITIES } from "../mcp/panel-settings.js";
@@ -47,6 +48,10 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     return matched;
   };
   const secrets = [...authEntries.map((entry) => entry.token), config.sessionSecret];
+  const memoryAI = config.memoryAI && authEntries.length
+    ? new MemoryRuntime(config.memoryAI, config.dataDir, [...secrets, config.metricsToken ?? "", config.oidc?.clientSecret ?? ""])
+    : undefined;
+  if (config.memoryAI) secrets.push(config.memoryAI.key);
   // A release missing its procedures must fail readiness instead of advertising broken skills.
   if (authEntries.length > 0) app.addHook("onReady", async () => { await workflowSkillCatalog(); });
   const allowedPrincipals = new Set(authEntries.map((entry) => entry.principal));
@@ -59,6 +64,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
   timer?.unref();
   // preClose is deliberately before the root SQLite onClose ownership boundary.
   app.addHook("preClose", async () => {
+    memoryAI?.close();
     if (timer) clearInterval(timer);
     await workflowEvents?.stopAndDrain();
     await pumping;
@@ -66,6 +72,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
   const factory: McpServerFactory = (ctx) => {
     const matched = resolveAuth(ctx.requestInfo?.headers.get("authorization") ?? undefined);
     return createContextKeepMcpServer(deps, secrets, {
+      memoryAI: matched ? memoryAI : undefined,
       defaultClientId: matched?.clientId ?? config.mcpDefaultClientId,
       delegateWorkingMemory: config.mcpDelegateWorkingMemory,
       buildSha: config.buildSha,

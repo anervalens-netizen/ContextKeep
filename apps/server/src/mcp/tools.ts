@@ -1,3 +1,5 @@
+import { analyzeMemory, MemoryAnalysisResult } from "../services/memory-analysis.js";
+import type { MemoryRuntime } from "../services/memory-runtime.js";
 import { WORKFLOW_SKILLS_CAPABILITIES, listWorkflowSkillResources, readWorkflowSkillResource, registerWorkflowSkills } from "./workflow-skills.js";
 import { RECORD_READ_DEFAULTS } from "../services/evidence-read-defaults.js";
 import { PanelProjectsInput, PanelTasksInput } from "./panel-schemas.js";
@@ -389,6 +391,7 @@ const McpToolErrorMetadata = z.object({
 }).passthrough();
 
 export interface ContextKeepMcpOptions {
+  memoryAI?: MemoryRuntime;
   defaultClientId?: string | null;
   delegateWorkingMemory?: boolean;
   buildSha?: string | null;
@@ -415,10 +418,12 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
   const readProjectCatalogue = createProjectCatalogueReader(deps, secrets);
   const runtime = runtimeMetadata(options.buildSha ?? null);
   const context: MemoryToolRunContext = { scope: "all", projectId: null };
-  const tools = new Map<string, { metadata: Tool; execute: (input: unknown) => Promise<unknown> }>();
+  const tools = new Map<string, { metadata: Tool; execute: (input: unknown, signal?: AbortSignal) => Promise<unknown> }>();
   function define<S extends z.ZodType>(name: string, description: string, schema: S,
-    readOnly: boolean, run: (input: z.output<S>) => unknown | Promise<unknown>, contract: z.ZodType) {
-    let metadata = MCP_TOOL_METADATA_CACHE.get(name);
+    readOnly: boolean, run: (input: z.output<S>, signal?: AbortSignal) => unknown | Promise<unknown>, contract: z.ZodType) {
+    const external = !!options.memoryAI && (name === "search_context" || name === "analyze_memory");
+    const cacheKey = external ? name + ":openai" : name;
+    let metadata = MCP_TOOL_METADATA_CACHE.get(cacheKey);
     if (!metadata) {
       const successSchema = z.toJSONSchema(contract, { target: "draft-7", reused: "ref" }) as Record<string, unknown>;
       const errorSchema = z.toJSONSchema(McpToolErrorMetadata, { target: "draft-7" }) as Record<string, unknown>;
@@ -437,15 +442,15 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       metadata = { name, description,
         inputSchema: z.toJSONSchema(schema, { target: "draft-7", reused: "ref", io: "input" }) as Tool["inputSchema"],
         outputSchema,
-        annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && ["delete_record", "confirm_correction", "set_project_lifecycle", "review_records", "edit_record", "update_project", "restore_record"].includes(name), idempotentHint: true, openWorldHint: false } };
+        annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && ["delete_record", "confirm_correction", "set_project_lifecycle", "review_records", "edit_record", "update_project", "restore_record"].includes(name), idempotentHint: !external, openWorldHint: external } };
       compactToolSchema(metadata.inputSchema);
       compactToolSchema(metadata.outputSchema);
-      MCP_TOOL_METADATA_CACHE.set(name, metadata);
+      MCP_TOOL_METADATA_CACHE.set(cacheKey, metadata);
       mcpToolMetadataCompileCount += 1;
     }
     tools.set(name, {
       metadata,
-      execute: async (raw) => {
+      execute: async (raw, signal) => {
         const startedAt = process.hrtime.bigint();
         try {
           let input: z.output<S>;
@@ -470,7 +475,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
             return value;
           };
           const runChecked = () => {
-            const value = run(input);
+            const value = run(input, signal);
             return value instanceof Promise ? value.then(validateOutput) : validateOutput(value);
           };
 
@@ -555,8 +560,14 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
   define("get_project_timeline", "Read accepted and superseded history, newest first, with confirmed supersession links. SQL pagination; limit 1–50.",
     z.strictObject({ projectId: ProjectId, ...Page }), true, input => readTimeline(deps, input), TimelineResult);
   const RecordedUtcDay = z.iso.date();
-  define("search_context", "NEVER blend canonical truth with proposed work. Retain status/provenance/taskState/dates. scope=canonical|working|all; includeHistorical adds superseded. representation=cards budgets UTF-8 JSON with omissions; get_record expands. full+maxResultBytes refuses excess; recordedFrom/To use UTC recordedAt. Task/source filters need projectId. Limit 1–15.",
+  const memoryAI = options.memoryAI;
+  if (memoryAI) define("analyze_memory", "OpenAI checks task continuity, conflicts and repeats. Suggestions only. Use resume_task for current state.",
+    z.strictObject({ projectId: ProjectId, taskId: ProjectId, focus: z.string().trim().min(1).max(500).optional() }),
+    true, (input, signal) => memoryAI.run("analysis", input.projectId, signal,
+      ai => analyzeMemory(deps, input, ai, memoryAI.sanitize, secrets)), MemoryAnalysisResult);
+  define("search_context", (memoryAI ? "Scoped terms may use OpenAI unless localOnly. " : "") + "NEVER blend canonical truth with proposed work. Retain status/provenance/taskState/dates. scope=canonical|working|all; includeHistorical adds superseded. representation=cards budgets UTF-8 JSON with omissions; get_record expands. full+maxResultBytes refuses excess; recordedFrom/To use UTC recordedAt. Task/source filters need projectId. Limit 1–15.",
     z.strictObject({ q: z.string().trim().min(1).max(500), projectId: ProjectId.optional(),
+      localOnly: z.boolean().optional(),
       compact: z.boolean().optional(),
       representation: z.enum(["full", "cards"]).default("full"),
       maxResultBytes: z.number().int().min(2_048).max(32_768).optional(),
@@ -568,8 +579,8 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
         ({ recordedFrom, recordedTo }) => !recordedFrom || !recordedTo || recordedFrom <= recordedTo,
         { path: ["recordedTo"], message: "recordedFrom must be on or before recordedTo" },
       ), true,
-    (input) => service.searchContext(context, input,
-      (value) => safeValue(value, secrets), secrets), McpSearchResultDto);
+    (input, signal) => service.assistedSearch(context, input,
+      (value) => safeValue(value, secrets), secrets, memoryAI, signal), McpSearchResultDto);
   define("get_record", "Read one record and a bounded evidence page. Use expectedRevision and expectedEvidenceVersion from the selected card or previous page. Proposals require includeUnreviewed.",
     z.strictObject({ recordId: z.string().uuid(), includeUnreviewed: z.boolean().default(false), projectId: ProjectId.optional(), expectedRevision: z.number().int().min(1).optional(), expectedEvidenceVersion: z.string().length(64).optional(), evidenceOffset: z.number().int().min(0).default(RECORD_READ_DEFAULTS.evidenceOffset), evidenceLimit: z.number().int().min(1).max(10).default(RECORD_READ_DEFAULTS.evidenceLimit) }), true,
     input => readRecord(deps, input, secrets), RecordReadResult);
@@ -712,6 +723,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       runtime,
       tools: [...tools.values()].map(t => ({name:t.metadata.name,readOnly:t.metadata.annotations?.readOnlyHint})),
       limits: {projectOverview:24,workContextPerSection:10,workContextBudgetChars:[2000,60000],captureProgressUpdates:20,search:15,page:50,reviewBatch:100,sourceChars:64000,handoffChars:60000,deltaPage:100,blockerPage:50,resultBytes:750000},
+      ...(memoryAI ? { memoryAI: memoryAI.capabilities() } : {}),
       retrieval: {scopes:["canonical","working","all"], defaultScope:"canonical", working: "unreviewed agent_report only; proposal-only and project-filterable", combined: "canonical records and workingRecords remain separate"},
       relations: { kinds: relationKinds, scopes: ["canonical", "working", "all"], directions: ["outgoing", "incoming", "both"], limit: 15,
         representation: "ordinary proposed fact record: subject=source/entity, predicate=relation kind, valueJson={object}, evidence-linked" },
@@ -745,11 +757,13 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
     server.setRequestHandler("events/unsubscribe",{params:UnsubscribeInput},async input=>events.unsubscribe(input));
   }
   server.setRequestHandler("tools/list", async () => ({ tools: [...tools.values()].map((tool) => tool.metadata) }));
-  server.setRequestHandler("tools/call", async (request) => {
+  server.setRequestHandler("tools/call", async (request, ctx) => {
     try {
       const tool = tools.get(request.params.name);
       if (!tool) throw new ApiError(404, "tool_not_found", "Unknown ContextKeep tool.");
-      return await tool.execute(request.params.arguments ?? {}) as Awaited<ReturnType<typeof toolResult>>;
+      const httpSignal = ctx.http?.req?.signal;
+      const signal = httpSignal ? AbortSignal.any([httpSignal, ctx.mcpReq.signal]) : ctx.mcpReq.signal;
+      return await tool.execute(request.params.arguments ?? {}, signal) as Awaited<ReturnType<typeof toolResult>>;
     } catch (error) {
       return toolError(error, secrets);
     }

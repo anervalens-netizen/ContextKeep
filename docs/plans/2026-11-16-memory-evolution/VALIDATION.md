@@ -1228,8 +1228,12 @@ Status: **NOT RUN**
 ### V-39
 
 **ME-39 — Compare API embeddings, fusion and optional reranking**\
-Status: **NOT RUN**
+Status: **PARTIAL**
 
+- **Source coverage:** Synthetic API contracts, hybrid ranking, grounding,
+  stale and cancelled requests, provider errors, budget reservations, scoped
+  MCP reads and explicit nulls. On representative held-out data still compare
+  evidence placement, freshness, latency, coverage and actual cost.
 - **Setup:** Freeze remaining lexical misses after prerequisite fixes and declare
   API, latency and cost ceilings. Use a versioned derived index and negative
   controls for scope, exact IDs and abstention.
