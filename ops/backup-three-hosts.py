@@ -192,13 +192,13 @@ def prune(root, single=False, runtime_root=None):
     for p in rows:
         day=p.name[9:17]
         if day not in days and len(days)<30: keep.add(p);days.add(day)
-    for p in rows:
-        if p not in keep: p.unlink()
-    # Snapshot retention runs every backup; immutable runtime garbage collection
-    # is daily so it does not reread all historical archives every 15 minutes.
+    expired=[p for p in rows if p not in keep]
+    # The daily marker governs runtime garbage collection only. An older
+    # successful sweep cannot validate today's retained snapshot set.
     import time
     marker=root/'.runtime-prune-last'
-    if marker.exists() and 0 <= time.time()-marker.stat().st_mtime < 86400:
+    recent=marker.exists() and 0 <= time.time()-marker.stat().st_mtime < 86400
+    if recent and not expired:
         return
     # Runtime archives are shared by many snapshots. Remove only unreferenced
     # archives after every retained snapshot has a matching, verified runtime.
@@ -219,6 +219,10 @@ def prune(root, single=False, runtime_root=None):
         with kit.open('rb') as stream:
             if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:
                 raise ValueError('Retained runtime kit hash mismatch')
+    for snapshot in expired:
+        snapshot.unlink()
+    if recent:
+        return
     if keep:
         cutoff=max(p.stat().st_mtime for p in keep)
         for kit in runtime_root.glob('runtime-*.tar.gz'):

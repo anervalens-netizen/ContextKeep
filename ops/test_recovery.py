@@ -1018,6 +1018,22 @@ class RetentionIntegrityTests(unittest.TestCase):
             root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime);kit.write_bytes(b"corrupt")
             with self.assertRaises(ValueError):retention.prune_root(root,runtime_root=runtime)
             self.assertEqual(len(list(root.glob("snapshot-*"))),6)
+    def test_snapshot_pruning_checks_retained_kits_even_after_a_recent_sweep(self):
+        for recent in (False, True):
+            with self.subTest(recent=recent), tempfile.TemporaryDirectory() as d:
+                root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime)
+                sample=next(root.glob("snapshot-*"))
+                for i in range(91):
+                    shutil.copyfile(sample, root/("snapshot-20261008T13%02d%02dZ.tar.gz"%divmod(i,60)))
+                marker=root/".runtime-prune-last"
+                if recent:marker.touch()
+                kit.write_bytes(b"corrupt")
+                with self.assertRaises(ValueError):backup.prune(root,runtime_root=runtime)
+                self.assertEqual(len(list(root.glob("snapshot-*"))),97)
+                kit.write_bytes(b"runtime")
+                backup.prune(root,runtime_root=runtime)
+                self.assertEqual(len(list(root.glob("snapshot-*"))),96)
+
     def test_nas_keeps_one_matching_pair_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
             root=P(d);runtime=root/"kits";kit=self.fixture(root,runtime)
