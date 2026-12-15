@@ -273,6 +273,30 @@ describe("ME-39 bounded semantic retrieval", () => {
     expect(vi.mocked(ai.decide).mock.calls[0]![1]).toHaveLength(8);
   });
 
+  it("recovers an older lexical match below the first page even when recent rows are unrelated", async () => {
+    const { add, ai, input, deps, plan } = await fixture();
+    for (let i = 0; i < 60; i++) add({ text: "Cooking lessons " + i });
+    for (let i = 0; i < 12; i++) add({ text: input.q + " news " + i });
+    const target = add({
+      text: input.q + " bridge detour",
+      recordedAt: "2022-01-01T00:00:00Z",
+    });
+    const request = { ...input, limit: 3 };
+    expect(search(deps, request).records.map((row) => row.id)).not.toContain(
+      target,
+    );
+    expect(
+      search(deps, { ...request, q: "", limit: 48 }).records.map(
+        (row) => row.id,
+      ),
+    ).not.toContain(target);
+    ai.embed = async (texts) =>
+      texts.map((text, i) =>
+        i === 0 || text.includes("bridge detour") ? [1, 0] : [0, 1],
+      );
+    expect((await plan())().records[0]?.id).toBe(target);
+  });
+
   it("does not override dated current evidence or exact subject matches", async () => {
     const { add, plan, ai } = await fixture();
     const dated = add({ text: "Beacon service ready", sourceEventAt: when });

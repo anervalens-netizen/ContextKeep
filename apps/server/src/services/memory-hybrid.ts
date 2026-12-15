@@ -92,6 +92,17 @@ function collect(
     materialize ? input : { ...input, hydrateEvidence: false },
   );
   const capacity = input.scope === "all" ? windowSize / 2 : windowSize;
+  // A re-ranker cannot recover lexical matches below the displayed page.
+  // Reserve at least a quarter of the bounded pool for recent paraphrases.
+  const expanded = sections.some(
+    (section) => lexical.completeness[section].mayHaveMore,
+  )
+    ? search(deps, {
+        ...input,
+        limit: Math.floor(capacity * 0.75),
+        hydrateEvidence: false,
+      })
+    : lexical;
   // Empty-query record listing runs the same task/source/date/status predicates
   // as lexical retrieval. No source body or evidence is needed to score a row.
   const recent = search(deps, {
@@ -105,12 +116,18 @@ function collect(
   const saturated = new Set<Section>();
   const revisions: unknown[] = [];
   for (const section of sections) {
-    const ranks = new Map(lexical[section].map((r, i) => [r.id, i + 1]));
-    const rows = new Map(
-      [...lexical[section], ...recent[section]].map((r) => [r.id, r]),
-    );
+    const primary = new Map(lexical[section].map((row) => [row.id, row]));
+    for (const row of expanded[section]) {
+      if (primary.size >= Math.floor(capacity * 0.75)) break;
+      if (!primary.has(row.id)) primary.set(row.id, row);
+    }
+    const ranks = new Map([...primary.keys()].map((id, i) => [id, i + 1]));
+    const rows = new Map(primary);
+    for (const row of recent[section])
+      if (!rows.has(row.id)) rows.set(row.id, row);
     if (rows.size > capacity) saturated.add(section);
     const window = [...rows.values()].slice(0, capacity);
+    recent[section] = window;
     const versions = recordEvidenceVersions(
       deps,
       window.map((row) => row.id),
@@ -157,9 +174,13 @@ function shortlist(candidates: Candidate[], query: number[]) {
         fusion:
           1 / (60 + i + 1) + (c.lexicalRank ? 1 / (60 + c.lexicalRank) : 0),
       }));
+    const rankedBySimilarity = ranked.slice();
     const dense = ranked.filter((c) => !c.lexicalRank).slice(0, limit / 2);
     const fused = ranked.sort((a, b) => b.fusion - a.fusion);
-    return [...new Set([...dense, ...fused])].slice(0, limit);
+    // Give the strongest semantic match a slot even when its lexical rank is low.
+    return [
+      ...new Set([...rankedBySimilarity.slice(0, 1), ...dense, ...fused]),
+    ].slice(0, limit);
   });
 }
 
