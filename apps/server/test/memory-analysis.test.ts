@@ -88,6 +88,54 @@ const fixture = async () => {
 };
 
 describe("task-scoped advisory memory analysis", () => {
+  it.each(["action", "question"] as const)(
+    "includes mandatory %s checkpoints without broadening the sibling scope",
+    async (recordType) => {
+      const { deps, input, task, ai } = await fixture();
+      const save = (taskId: string, summary: string) =>
+        captureWork(
+          deps,
+          {
+            projectId: input.projectId,
+            taskId,
+            recordType,
+            subject: "Edition",
+            outcome: summary,
+            title: null,
+            eventAt: null,
+            evidenceText: "Written confirmation",
+            checkpoint: { summary, nextAction: "Verify title", blockers: [] },
+            progressUpdates: [],
+          },
+          ctx(),
+        ).outcome.recordId;
+      const id = save(input.taskId, "Current edition");
+      const sibling = save(task("Sibling task"), "Other edition");
+      const result = await analyzeMemory(deps, input, ai, sanitize);
+      const card = result.evidence.find((row) => row.recordId === id);
+      expect(card).toMatchObject({
+        mandatory: true,
+        selected: true,
+        type: recordType,
+        reviewStatus: "proposed",
+        scope: "task",
+      });
+      expect(result.continuity).toMatchObject({
+        nextAction: "Verify title",
+        actionRef: card!.ref,
+        summaryRef: card!.ref,
+      });
+      expect(result.evidence.some((row) => row.recordId === sibling)).toBe(
+        false,
+      );
+      for (const mock of [ai.decide, ai.respond]) {
+        const prompt = vi.mocked(mock).mock.calls[0]![0];
+        expect(prompt).toContain("Current edition");
+        expect(prompt).not.toContain("Other edition");
+      }
+    },
+  );
+
   it("uses the protected action, keeps authority and pending runs, and never writes", async () => {
     const { deps, input, ai, policy } = await fixture();
     const id = policy("Only label reviewed editions as final");

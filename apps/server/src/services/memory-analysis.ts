@@ -65,9 +65,9 @@ const candidateSql = `WITH scoped AS (
     AND (r.value_json IS NULL OR json_valid(r.value_json))
     AND coalesce(json_extract(r.value_json,'$.taskId'),@taskId)=@taskId
     AND NOT EXISTS(SELECT 1 FROM workflow_task_records w WHERE w.record_id=r.id AND w.task_id<>@taskId)
-    AND (r.id=@taskId OR r.type IN ('decision','constraint','fact'))
     AND (r.id IN (SELECT value FROM json_each(@required)) OR
-      coalesce(json_extract(r.value_json,'$.kind'),'') IN ('','working_checkpoint','task_progress'))
+      (r.type IN ('decision','constraint','fact') AND
+       coalesce(json_extract(r.value_json,'$.kind'),'') IN ('','working_checkpoint','task_progress')))
 ), eligible AS (
   SELECT *, count(*) OVER () AS matched, row_number() OVER (
     PARTITION BY mandatory, reviewStatus ORDER BY type IN ('decision','constraint') DESC, recorded_at DESC, id
