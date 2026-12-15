@@ -80,12 +80,9 @@ export function isNetworkUnavailableError(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
-function requiresVerifiedDataProvenance(url: string, method: string): boolean {
-  if (method !== "GET" && method !== "HEAD") return false;
-  if (!url.startsWith("/api/")) return false;
-  // Public auth bootstrap is intentionally outside the authenticated data
-  // plugin and was never part of the legacy SW runtime cache.
-  return !url.startsWith("/api/auth/");
+// Match the public bootstrap routes only. Logout requires a live session.
+function isPublicAuth(url: string): boolean {
+  return /^\/api\/auth\/(?:status|setup|login|oidc\/(?:start|callback))(?:[?#]|$)/.test(url);
 }
 
 function dispatchOfflineQueueRetry(): void {
@@ -107,7 +104,7 @@ export function setPrivateReadsPausedForAuthTransition(paused: boolean): void {
   privateReadsPausedForAuthTransition = paused;
 }
 function isPrivateRead(url: string, method: string): boolean {
-  return (method === "GET" || method === "HEAD") && url.startsWith("/api/") && !url.startsWith("/api/auth/");
+  return (method === "GET" || method === "HEAD") && url.startsWith("/api/") && !isPublicAuth(url);
 }
 
 export interface FetchOptions {
@@ -250,7 +247,8 @@ async function stageOwnedOnline(
 export async function apiFetch<T>(url: string, opts: FetchOptions = {}): Promise<T> {
   const method = (opts.method ?? "GET").toUpperCase();
   const isMutation = method !== "GET" && method !== "HEAD";
-  const isQueueable = isMutation && !opts.noQueue;
+  const publicAuth = isPublicAuth(url);
+  const isQueueable = isMutation && !publicAuth && !opts.noQueue;
 
   if (privateReadsPausedForAuthTransition && isPrivateRead(url, method)) {
     throw new CallerAbortedError("auth-transition");
@@ -327,7 +325,7 @@ export async function apiFetch<T>(url: string, opts: FetchOptions = {}): Promise
 
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["content-type"] = "application/json";
-  const dataRequestId = requiresVerifiedDataProvenance(url, method)
+  const dataRequestId = isPrivateRead(url, method)
     ? newIdempotencyKey()
     : null;
   if (dataRequestId) headers["x-contextkeep-request-id"] = dataRequestId;
@@ -472,13 +470,16 @@ export async function apiFetch<T>(url: string, opts: FetchOptions = {}): Promise
     throw networkError;
   }
 
-  if (res.status === 401) {
+  // A rejected sign-in has its own error envelope. Only a protected
+  // request can establish that the current session is no longer valid.
+  if (res.status === 401 && !publicAuth) {
     if (isPrivateRead(url, method)) setPrivateReadsPausedForAuthTransition(true);
     window.dispatchEvent(new CustomEvent("ck:unauthorized"));
     // Auth is a retryable delivery condition; keep the staged row so the
     // post-login resume (Login.tsx → ck:retry-offline-queue → main.tsx) can
     // replay it with the SAME key.
     await finalizeStage("release");
+    stopHeartbeat();
     throw new ApiError(401, "unauthorized", "Session expired — please sign in again.");
   }
 
@@ -657,7 +658,7 @@ export async function apiFetch<T>(url: string, opts: FetchOptions = {}): Promise
   // replay it later. The live server must echo this request's nonce. A cached
   // response necessarily carries a missing/old nonce and is downgraded to
   // cache/unknown instead of refreshing the explicit IndexedDB mirror.
-  if (res.ok && requiresVerifiedDataProvenance(url, method)) {
+  if (res.ok && isPrivateRead(url, method)) {
     const responseRequestId = res.headers.get("x-contextkeep-response-id");
     const fetchedAt = res.headers.get("x-contextkeep-fetched-at");
     if (
