@@ -396,7 +396,8 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
         finally:
             part.unlink(missing_ok=True)
     ah=digest(archive)
-    status={**manifest,'snapshot':archive.name,'snapshot_sha256':ah,'cadence_minutes':15,'retention':'NAS: one verified snapshot and matching runtime; server/Dell: 96 recent + 30 daily snapshots','copies':{'server':{'ok':True,'verified_at':now.isoformat(),'path':str(archive),'sha256':ah}}}
+    # Intermediate reports cannot claim primary success before retention completes.
+    status={**manifest,'snapshot':archive.name,'snapshot_sha256':ah,'cadence_minutes':15,'retention':'NAS: one verified snapshot and matching runtime; server/Dell: 96 recent + 30 daily snapshots','copies':{'server':{'ok':False,'verified_at':now.isoformat(),'path':str(archive),'sha256':ah}}}
     if STATUS.exists():
         old=json.loads(STATUS.read_text())
         if 'restore_test' in old:status['restore_test']=old['restore_test']
@@ -430,9 +431,15 @@ def backup(BASE,HOME,REPO,STATUS,node,nas_mount,NAS,run,mounted,now,profile=None
         except Exception as e:
             status['copies'][target]={'ok':False,'error':type(e).__name__+': '+str(e)[:250]}
         write(STATUS,status)
-    prune(BASE,runtime_root=kit_dir)
+    try:
+        prune(BASE,runtime_root=kit_dir)
+    except Exception:
+        # Publish the failed outcome without leaking private paths or diagnostics.
+        status['copies']['server'].update(ok=False,error='Retention failed')
+    else:
+        status['copies']['server']['ok']=True
     # Retention only affects this job's timestamped snapshots, never live data.
-    if status['copies'].get('dell',{}).get('ok'):
+    if status['copies']['server']['ok'] and status['copies'].get('dell',{}).get('ok'):
         try:
             code="from pathlib import Path\n"+__import__('inspect').getsource(prune)+f"\nprune(Path({remote_dir!r}))"
             run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=8',remote_target,'python3 -'],input=code)

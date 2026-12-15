@@ -267,6 +267,35 @@ class BackupWorkflowTests(unittest.TestCase):
         self.assertTrue(self.status()['publication']['dell']['ok'])
         self.assertEqual(json.loads((self.remote/'status.json').read_text()),self.status())
 
+    def test_primary_retention_failure_is_published_without_running_standby_retention(self):
+        for root in (self.remote,self.nas):
+            put(root/'status.json',json.dumps({'copies':{'server':{'ok':True}}}))
+        original_prune=backup.prune
+        original_write=backup.write
+        published=[]
+        def prune(root,**kwargs):
+            if root==self.base:raise ValueError('synthetic private diagnostic')
+            return original_prune(root,**kwargs)
+        def write(file,value):
+            if file==self.base/'status.json':published.append(value['copies']['server']['ok'])
+            return original_write(file,value)
+        output=io.StringIO()
+        with mock.patch.object(backup,'prune',prune),mock.patch.object(backup,'write',write),contextlib.redirect_stdout(output),self.assertRaises(SystemExit) as failure:
+            self.invoke()
+        self.assertEqual(failure.exception.code,1)
+        self.assertFalse(any(args[0]=='ssh' and args[-1]=='python3 -' for args in self.calls))
+        self.assertTrue(published)
+        self.assertFalse(any(published))
+        status=self.status()
+        self.assertFalse(status['copies']['server']['ok'])
+        self.assertEqual(status['copies']['server']['error'],'Retention failed')
+        self.assertFalse(json.loads(output.getvalue())['copies']['server'])
+        self.assertNotIn('synthetic private diagnostic',output.getvalue()+json.dumps(status))
+        for target,root in [('dell',self.remote),('nas',self.nas)]:
+            self.assertTrue(status['copies'][target]['ok'])
+            self.assertTrue(status['publication'][target]['ok'])
+            self.assertEqual(json.loads((root/'status.json').read_text()),status)
+
     def test_node_selection_uses_running_service_not_usr_bin_default(self):
         proc=self.root/'proc'
         (proc/'123').mkdir(parents=True)
