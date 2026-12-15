@@ -178,9 +178,32 @@ function shortlist(candidates: Candidate[], query: number[]) {
     const dense = ranked.filter((c) => !c.lexicalRank).slice(0, limit / 2);
     const fused = ranked.sort((a, b) => b.fusion - a.fusion);
     // Give the strongest semantic match a slot even when its lexical rank is low.
-    return [
+    const ordered = [
       ...new Set([...rankedBySimilarity.slice(0, 1), ...dense, ...fused]),
-    ].slice(0, limit);
+    ];
+    // Reserve room for distinct evidence before filling any remaining slots
+    // with near-duplicates. Never deduplicate stored records or their revisions.
+    const distinct: typeof ordered = [];
+    const repeated: typeof ordered = [];
+    const seen: Set<string>[] = [];
+    for (const candidate of ordered) {
+      const terms = new Set(
+        foldMemoryText(candidate.text).match(/[\p{L}\p{N}]+/gu) ?? [],
+      );
+      const similar = seen.some((previous) => {
+        let common = 0;
+        for (const term of terms) if (previous.has(term)) common++;
+        const union = terms.size + previous.size - common;
+        return union > 0 && common / union >= 0.8;
+      });
+      if (similar) repeated.push(candidate);
+      else {
+        distinct.push(candidate);
+        seen.push(terms);
+        if (distinct.length === limit) break;
+      }
+    }
+    return [...distinct, ...repeated].slice(0, limit);
   });
 }
 

@@ -297,6 +297,38 @@ describe("ME-39 bounded semantic retrieval", () => {
     expect((await plan())().records[0]?.id).toBe(target);
   });
 
+  it("does not spend the entire decision shortlist on numbered repetitions", async () => {
+    const { add, plan, ai, input } = await fixture();
+    for (let i = 0; i < 12; i++)
+      add({
+        text:
+          input.q +
+          " publicity for the new district roads collected in appendix " +
+          i,
+      });
+    const target = add({
+      text: input.q + " bridge detour",
+      recordedAt: "2022-01-01T00:00:00Z",
+    });
+    ai.embed = async (texts) =>
+      texts.map((text) =>
+        text.includes("bridge detour") ? [0.7, 0.7] : [1, 0],
+      );
+    ai.decide = vi.fn(async (raw, questions) => {
+      const items = JSON.parse(raw).items;
+      return Object.fromEntries(
+        questions.map((q) => [
+          q.name,
+          items[q.name].includes("bridge detour") ? 1 : 0,
+        ]),
+      );
+    });
+    const result = (await plan({ limit: 5 }))();
+    expect(result.records[0]?.id).toBe(target);
+    expect(vi.mocked(ai.decide).mock.calls[0]![1]).toHaveLength(8);
+    expect(result.records).toHaveLength(5);
+  });
+
   it("does not override dated current evidence or exact subject matches", async () => {
     const { add, plan, ai } = await fixture();
     const dated = add({ text: "Beacon service ready", sourceEventAt: when });
