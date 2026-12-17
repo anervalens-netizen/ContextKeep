@@ -150,6 +150,7 @@ export const auditActions = [
   "handoff.exported",
   "dump.exported",
   "import_dump.applied",
+  "provider_call.response_refused",
   "provider_call.refused_disabled",
   "provider_call.refused_not_m0",
   "provider_call.cost_ceiling_exceeded",

@@ -56,6 +56,11 @@ async function assertRefusal(body: unknown, code: string, expectedUsage: unknown
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({ stage: "failed", error_code: code });
     expect(jobs[0]!.usage.actualUsage).toEqual(expectedUsage);
+    const audit = await t.get("/api/audit?action=provider_call.response_refused");
+    expect(audit.json<Array<unknown>>()).toHaveLength(1);
+    expect(audit.payload).toContain(code);
+    expect(audit.payload).not.toContain(privateText);
+    expect(audit.payload).not.toContain("synthetic-response-private");
     expect(JSON.stringify(jobs)).not.toContain(privateText);
     expect(JSON.stringify(jobs)).not.toContain("synthetic-response-private");
   } finally { await t.cleanup(); }
@@ -138,6 +143,68 @@ describe("provider refusals preserve billing evidence without importing candidat
       expect(jobs.find(job => job.stage === "done")!.usage.actualUsage).toMatchObject({ inputTokens: 30, outputTokens: 40 });
       const rows = t.app.ck.deps.sqlite.prepare("SELECT review_status,evidence_basis FROM records").all();
       expect(rows).toEqual([{ review_status: "proposed", evidence_basis: "agent_report" }]);
+    } finally { await t.cleanup(); }
+  });
+});
+
+describe("refused attempts on an existing source", () => {
+  it.each([
+    { body: envelope({ status: "incomplete", error: { message: privateText } }), code: "openai_incomplete_output",
+      expected: actualUsage, anomalies: 0 },
+    { body: envelope({ output: {}, usage: { input_tokens: -1, output_tokens: 10 } }), code: "openai_malformed_output",
+      expected: null, anomalies: 0 },
+    { body: envelope({ output: [null], usage: { input_tokens: 1_000_000, output_tokens: 1_000_000 } }),
+      code: "openai_malformed_output", expected: { inputTokens: 1_000_000, outputTokens: 1_000_000,
+        estCostUsd: 18, model: actualUsage.model }, anomalies: 1 },
+    { body: null, code: "openai_malformed_output", expected: null, anomalies: 0 },
+  ])("retains only validated usage across an explicit retry %#", async ({ body, code, expected, anomalies }) => {
+    const t = await makeTestApp({ adapters: "manual,openai" });
+    try {
+      const saved = await t.post("/api/imports/text", { text: "Synthetic archived source.", adapterId: "manual" });
+      expect(saved.statusCode).toBe(201);
+      const sourceId = saved.json<{ source: { id: string } }>().source.id;
+      const path = "/api/sources/" + sourceId + "/extract";
+      fetchMock.mockResolvedValueOnce(body ? response(body) : new Response(privateText));
+      const refused = await t.post(path, { adapterId: "openai" });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json<{ error: unknown }>().error).toMatchObject({ code, details: null });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const db = t.app.ck.deps.sqlite;
+      const attempt = db.prepare(`
+        SELECT e.stage,e.attempts,e.last_job_id,e.last_error_code,e.actual_usage_json,
+               e.preflight_usage_json,j.usage_json,j.provider_model,j.stage AS job_stage,j.error_code
+        FROM source_extractions e JOIN import_jobs j ON j.id=e.last_job_id
+        WHERE e.source_id=?
+      `).get(sourceId) as Record<string, string>;
+      expect(attempt).toMatchObject({ stage: "failed", attempts: 1, last_error_code: code, job_stage: "failed",
+        error_code: code, provider_model: actualUsage.model });
+      const preflight = JSON.parse(attempt.preflight_usage_json!);
+      expect(preflight.model).toBe(actualUsage.model);
+      expect(attempt.actual_usage_json ? JSON.parse(attempt.actual_usage_json) : null).toEqual(expected);
+      expect(JSON.parse(attempt.usage_json!)).toMatchObject({ preflightUsage: preflight, actualUsage: expected });
+      const audit = await t.get("/api/audit?action=provider_call.response_refused");
+      expect(audit.json<Array<unknown>>()).toHaveLength(1);
+      expect(audit.payload).toContain(attempt.last_job_id!);
+      expect(audit.payload).toContain(code);
+      const cost = await t.get("/api/audit?action=provider_call.cost_accounting_anomaly");
+      expect(cost.json<Array<unknown>>()).toHaveLength(anomalies);
+      for (const evidence of [JSON.stringify(attempt), refused.payload, audit.payload, cost.payload]) {
+        expect(evidence).not.toContain(privateText);
+        expect(evidence).not.toContain("synthetic-response-private");
+      }
+      expect(db.prepare("SELECT COUNT(*) AS n FROM records").get()).toEqual({ n: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM record_evidence").get()).toEqual({ n: 0 });
+
+      fetchMock.mockResolvedValueOnce(response(envelope()));
+      const retry = await t.post(path, { adapterId: "openai" });
+      expect(retry.statusCode).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(db.prepare("SELECT stage,usage_json FROM import_jobs WHERE id=?").get(attempt.last_job_id))
+        .toEqual({ stage: "failed", usage_json: attempt.usage_json });
+      expect(db.prepare("SELECT stage,attempts FROM source_extractions WHERE source_id=?").get(sourceId))
+        .toEqual({ stage: "done", attempts: 2 });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action='provider_call.response_refused'").get())
+        .toEqual({ n: 1 });
     } finally { await t.cleanup(); }
   });
 });

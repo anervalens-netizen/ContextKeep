@@ -298,7 +298,7 @@ export const openaiAdapter: ExtractionAdapter = {
             `OpenAI request timed out after ${cfg.timeoutMs}ms.`,
           );
         }
-        throw new ApiError(409, "openai_malformed_output", "OpenAI returned non-JSON response.");
+        throw new AdapterResponseError("openai_malformed_output", "OpenAI returned non-JSON response.", null);
       }
     } finally {
       abortGuard.dispose();
