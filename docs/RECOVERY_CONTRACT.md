@@ -101,13 +101,14 @@ response or output-item status must be `completed`; non-null `error` or
 text, output contents and response identifiers. It produces no candidates and
 adds no automatic retry.
 
-Malformed envelopes, output containers or content items return HTTP 409 with
-`openai_malformed_output`, also without provider text or identifiers. Refusals after response JSON is read
-persist one separate failed result job with validated actual token/cost usage
-when supplied by the provider; missing or invalid counters stay unknown, not
-zero or an estimate. The internal import claim remains separate, so an explicit
-retry cannot erase the earlier attempt's cost evidence. No source, excerpt,
-candidate record or evidence link is persisted from a refused extraction.
+Malformed envelopes, non-JSON responses, output containers or content items
+return HTTP 409 with `openai_malformed_output`, also without provider text or
+identifiers. Initial imports and existing-source extractions keep a failed job
+per refused response and a `provider_call.response_refused` audit event linked
+by job ID. Validated actual usage is stored separately from the preflight
+estimate. Missing or invalid counters remain unknown. The extraction status
+reflects the latest attempt, while an explicit retry preserves the failed
+job's evidence. A refusal adds no source, excerpt, candidate or evidence link.
 
 Legacy compatible envelopes that omit status metadata retain their existing
 behavior. Completed output still follows excerpt-identity validation and the

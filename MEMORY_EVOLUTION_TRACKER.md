@@ -7,6 +7,11 @@ Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDAT
 
 ## Import validation and audit follow-up
 
+A21 refusal coverage includes synthetic OpenAI imports and re-extractions.
+Tests distinguish measured usage from estimates, retain the attempt on retry
+and check the audit link without storing response text. This does not change
+the ME-39 assistance budget, provider selection or programme status.
+
 A20 applies the shared candidate contract at the provider boundary and before
 both initial import and re-extraction. Synthetic mixed batches exercise skipped
 candidates, unknown excerpts and owner declarations downgraded to agent reports.

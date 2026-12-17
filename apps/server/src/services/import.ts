@@ -362,11 +362,11 @@ export async function runImport(
     providerUsage = est;
   }
 
-  function recordUsageAnomaly(actualUsageFromAdapter: AdapterUsage | null): void {
+  function recordUsageAnomaly(actualUsageFromAdapter: AdapterUsage | null, target: Db = db): void {
     if (providerUsage && actualUsageFromAdapter) {
       const preflightUpperBound = providerUsage.estCostUsd;
       if (actualUsageFromAdapter.estCostUsd > preflightUpperBound) {
-        writeAudit(db, {
+        writeAudit(target, {
           actor: ctx.actor,
           action: "provider_call.cost_accounting_anomaly",
           targetType: "adapter",
@@ -409,16 +409,26 @@ export async function runImport(
     }
   } catch (error) {
     if (error instanceof AdapterResponseError) {
-      recordUsageAnomaly(error.usage);
-      insertJob(db, "failed", {
-        adapterVersion: adapter.version,
-        errorCode: error.code,
-        providerModel: error.usage?.model ?? providerUsage?.model ?? null,
-        usageJson: {
-          preflightUsage: providerUsage,
-          ceilingUsd: deps.costCeilingUsd,
-          actualUsage: error.usage,
-        },
+      db.transaction((tx) => {
+        insertJob(tx, "failed", {
+          adapterVersion: adapter.version,
+          errorCode: error.code,
+          providerModel: error.usage?.model ?? providerUsage?.model ?? null,
+          usageJson: {
+            preflightUsage: providerUsage,
+            ceilingUsd: deps.costCeilingUsd,
+            actualUsage: error.usage,
+          },
+        });
+        recordUsageAnomaly(error.usage, tx);
+        writeAudit(tx, {
+          actor: ctx.actor,
+          action: "provider_call.response_refused",
+          targetType: "adapter",
+          targetId: adapter.id,
+          detail: { jobId, errorCode: error.code, operation: "import" },
+          requestId: ctx.requestId ?? null,
+        });
       });
     }
     throw error;

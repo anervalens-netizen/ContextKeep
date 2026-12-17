@@ -11,6 +11,7 @@ import { importJobs, projects, recordEvidence, records, sourceExcerpts, sources 
 import { sourceExtractions } from "../db/sync-schema.js";
 import { validateCandidates } from "../adapters/candidates.js";
 import { AdapterDisabledError } from "../adapters/registry.js";
+import { AdapterResponseError } from "../adapters/response-error.js";
 import { ApiError } from "../lib/errors.js";
 import { recordDedupHash } from "../lib/hash.js";
 import { newId } from "../lib/ids.js";
@@ -488,6 +489,24 @@ export async function extractExistingSource(
     throw error;
   }
 
+  function recordUsageAnomaly(target: Db, actualUsage: AdapterUsage | null): void {
+    if (providerUsage && actualUsage && actualUsage.estCostUsd > providerUsage.estCostUsd) {
+      writeAudit(target, {
+        actor: ctx.actor,
+        action: "provider_call.cost_accounting_anomaly",
+        targetType: "adapter",
+        targetId: adapter.id,
+        detail: {
+          sourceId: source.id,
+          jobId,
+          preflightUpperBoundUsd: providerUsage.estCostUsd,
+          actualCostUsd: actualUsage.estCostUsd,
+        },
+        requestId: ctx.requestId ?? null,
+      });
+    }
+  }
+
   let result: AdapterExtractResult;
   try {
     const cancellableExtract = adapter.extract as (
@@ -497,12 +516,24 @@ export async function extractExistingSource(
     result = await cancellableExtract(input, opts.signal);
     throwIfExtractionAborted(opts.signal);
     if (!result || !Array.isArray(result.candidates)) {
-      throw new ApiError(409, "provider_malformed_output", "Provider returned no candidate array.");
+      throw new AdapterResponseError("provider_malformed_output", "Provider returned no candidate array.", result?.usage ?? null);
     }
   } catch (error) {
     const code = error instanceof ApiError ? error.code : "extract_failed";
+    const refusal = error instanceof AdapterResponseError ? error : null;
+    const actualUsage = refusal?.usage ?? null;
     deps.db.transaction((tx) => {
-      tx.update(importJobs).set({ stage: "failed", errorCode: code, updatedAt: nowIso() }).where(eq(importJobs.id, jobId)).run();
+      tx.update(importJobs).set({
+        stage: "failed",
+        errorCode: code,
+        updatedAt: nowIso(),
+        providerModel: refusal ? actualUsage?.model ?? providerUsage?.model ?? null : null,
+        usageJson: refusal ? JSON.stringify({
+          preflightUsage: providerUsage,
+          actualUsage,
+          ceilingUsd: deps.costCeilingUsd,
+        }) : null,
+      }).where(eq(importJobs.id, jobId)).run();
       updateExtractionState(tx, {
         sourceId: source.id,
         projectId,
@@ -512,7 +543,19 @@ export async function extractExistingSource(
         jobId,
         errorCode: code,
         preflightUsage: providerUsage,
+        actualUsage,
       });
+      if (refusal) {
+        recordUsageAnomaly(tx, actualUsage);
+        writeAudit(tx, {
+          actor: ctx.actor,
+          action: "provider_call.response_refused",
+          targetType: "adapter",
+          targetId: adapter.id,
+          detail: { sourceId: source.id, jobId, errorCode: code, operation: "extract_existing_source" },
+          requestId: ctx.requestId ?? null,
+        });
+      }
       writeAudit(tx, {
         actor: ctx.actor,
         action: "source.extraction_failed",
@@ -526,21 +569,7 @@ export async function extractExistingSource(
   }
 
   const actualUsage = result.usage;
-  if (providerUsage && actualUsage && actualUsage.estCostUsd > providerUsage.estCostUsd) {
-    writeAudit(deps.db, {
-      actor: ctx.actor,
-      action: "provider_call.cost_accounting_anomaly",
-      targetType: "adapter",
-      targetId: adapter.id,
-      detail: {
-        sourceId: source.id,
-        jobId,
-        preflightUpperBoundUsd: providerUsage.estCostUsd,
-        actualCostUsd: actualUsage.estCostUsd,
-      },
-      requestId: ctx.requestId ?? null,
-    });
-  }
+  recordUsageAnomaly(deps.db, actualUsage);
 
   const excerptIds = new Set(input.excerpts.map((excerpt) => excerpt.id));
   const { candidates, candidateDiagnostics } = validateCandidates(result.candidates, excerptIds, result.candidateDiagnostics);
