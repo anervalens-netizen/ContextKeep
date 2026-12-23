@@ -1,3 +1,4 @@
+import { readWithDatabaseGeneration } from "../db/cache-generation.js";
 import { advertised, captureAdvice, discovery, Discovery, personalPreferences, withRecall } from "./recall.js";
 import { previewMemory } from "../services/memory-advice.js";
 import { analyzeMemory, MemoryAnalysisResult } from "../services/memory-analysis.js";
@@ -489,8 +490,10 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
               (name !== "capture_working_memory" || options.delegateWorkingMemory)
               ? captureAdvice(deps, input as Parameters<typeof captureAdvice>[1], secrets) : undefined;
             if (name === "resume_task" || name === "get_work_context") {
-              return deps.sqlite.transaction(() => validateOutput(withRecall(deps,
-                input as Parameters<typeof withRecall>[1], run(input,signal), preferencesPath, secrets)))();
+              // Pin one read snapshot for the dossier and its suggestions. A raw
+              // outer transaction would disable generation-bound retrieval caches.
+              return readWithDatabaseGeneration(deps.db, () => validateOutput(withRecall(deps,
+                input as Parameters<typeof withRecall>[1], run(input, signal), preferencesPath, secrets)));
             }
             const value = run(input, signal);
             if (memoryCheck) return validateOutput({...value as object,memoryCheck});
