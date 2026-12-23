@@ -72,6 +72,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
   const factory: McpServerFactory = (ctx) => {
     const matched = resolveAuth(ctx.requestInfo?.headers.get("authorization") ?? undefined);
     return createContextKeepMcpServer(deps, secrets, {
+      compactCatalog: ctx.requestInfo?.headers.get("x-contextkeep-catalog")==="compact",
       memoryAI: matched ? memoryAI : undefined,
       defaultClientId: matched?.clientId ?? config.mcpDefaultClientId,
       delegateWorkingMemory: config.mcpDelegateWorkingMemory,

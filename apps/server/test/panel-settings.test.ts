@@ -59,6 +59,9 @@ describe("native panel preferences", () => {
     const read = await call("settings.read");
     expect(read.schema.type).toBe("object");
     expect(Object.keys(read.schema.properties)).toEqual([
+      "useContext",
+      "replyStyle",
+      "replyLanguage",
       "landingView",
       "taskVisibility",
       "contextBudget",
