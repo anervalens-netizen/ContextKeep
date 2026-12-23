@@ -5,6 +5,16 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## MCP 2.27 recall candidate
+
+[Scoped recall](docs/mcp/recall.md) extends ME-17 and ME-39 ranking and
+ME-11 protected reads. ME-22 and ME-23 gain bounded presentation and typed
+preferences. ME-37 has advisory pair checks only. ME-41 retains default
+discovery plus opt-in compact schemas. The synthetic recall suite covers
+scope, time, revisions, replay, fallback and wire compatibility. This slice
+does not qualify automatic consolidation or close held-out efficacy checks.
+ME-45 measurements and installed release evidence remain private.
+
 ## Import validation and audit follow-up
 
 A21 refusal coverage includes synthetic OpenAI imports and re-extractions.

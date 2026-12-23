@@ -269,7 +269,7 @@ describe("OpenAI memory policy, accounting and end-to-end MCP", () => {
   it("negotiates the optional tool and calls all three APIs without writing the task", async () => {
     const { rpc, call, projectId, taskId, args, t } = await fixture();
     const tools = (await rpc("tools/list", {})).tools;
-    expect(tools).toHaveLength(64);
+    expect(tools).toHaveLength(65);
     expect(Buffer.byteLength(JSON.stringify(tools))).toBeLessThan(200_000);
     for (const name of ["analyze_memory", "search_context"])
       expect(

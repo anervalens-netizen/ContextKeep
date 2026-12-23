@@ -82,6 +82,7 @@ export function registerDossierTools(
     "Read current task state once. Use protectCurrent for budgeted structured results with a full current action. Legacy both preserves text exports. Never starts a job.",
     z.strictObject({
       ...scope,
+      focus: z.string().trim().min(1).max(500).optional(),
       depth: z.enum(["compact", "balanced", "deep"]).default("balanced"),
       format: z.enum(["both", "structured"]).optional(),
       protectCurrent: z.boolean().optional(),

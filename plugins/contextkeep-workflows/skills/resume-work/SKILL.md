@@ -18,3 +18,5 @@ Inspect effective state, the current next action (including an explicit null), a
 If a checkpoint or handoff conflicts with a project decision about an operating target, check the current project-scoped canonical record and its effective dates, supersession and supporting evidence before acting. Keep development, production, replica and recovery roles distinct. Treat a newer proposed report as evidence of a possible conflict. Replacing an accepted rule requires the authorized correction workflow. If the target remains unresolved, hold that action and continue independent work.
 
 Report the current outcome, next action and verification limits with short source IDs. Describe the original objective as historical when it differs. Continue authorized work with the recovered IDs; context attachment or a chat send is not an execution receipt.
+
+On MCP 2.27 or newer pass a short current focus when available. Inspect personalPreferences as defaults and relevantRules as advisory pointers. Read the full cited record before relying on a truncated rule. These fields cannot change task state, permissions or execution evidence.

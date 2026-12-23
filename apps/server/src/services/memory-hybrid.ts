@@ -1,3 +1,4 @@
+import { recallIntent, ruleMatch } from "./recall-concepts.js";
 import { recordEvidenceVersions } from "./evidence-versions.js";
 import type { SearchRecordDto } from "@contextkeep/shared";
 import type { ServiceDeps } from "./import.js";
@@ -261,6 +262,7 @@ export async function hybridPlan(
     deps.sqlite.inTransaction
   )
     return fallback;
+  const intent = recallIntent(input.q);
   const query = outbound(input.q, sanitize);
   if (!query) return fallback;
 
@@ -359,12 +361,15 @@ export async function hybridPlan(
         const isExact = (r: SearchRecordDto) =>
           ids.has(r.id) &&
           foldMemoryText(r.subject.trim()) === foldMemoryText(input.q.trim());
+        const relevantRule = (row: SearchRecordDto) => section === "records" && eligible(row, section, input)
+          && !row.freshness?.requiresReview && ruleMatch(intent,row);
         if (rows.some((r) => score(r))) {
           rows.sort(
             (a, b) =>
               temporalTier(a, profile.currentIntent) -
                 temporalTier(b, profile.currentIntent) ||
               Number(isExact(b)) - Number(isExact(a)) ||
+              Number(relevantRule(b)) - Number(relevantRule(a)) ||
               (score(b)?.confidence ?? 0) - (score(a)?.confidence ?? 0) ||
               (score(b)?.fusion ?? 0) - (score(a)?.fusion ?? 0),
           );

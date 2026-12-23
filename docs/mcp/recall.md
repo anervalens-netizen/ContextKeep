@@ -1,0 +1,72 @@
+# Personal preferences and contextual recall
+
+MCP 2.27 keeps database schema 19. Inspect `get_capabilities` after refreshing
+a connection. Search, preview and resume confer no additional permissions.
+
+## Start a task
+
+Pass a short current `focus` with `resume_task`, or describe the task in
+`get_work_context.task`. A resume of an open, blocked or in-progress task
+can use the title and current action when focus is absent. Treat
+`relevantRules` as leads. Read the indicated record before applying a rule,
+especially when `textOmitted` or `subjectOmitted` is true. Up to two accepted decisions or
+constraints can fit after the protected state. Their absence has no meaning
+about the existence of rules. The read stays local.
+
+The matcher considers up to 128 recent supported project rules. It excludes
+other tasks, paused and retired projects, invalid windows, missing evidence,
+review warnings and stale records. Distinct dates can represent different
+events. Repeated matches are collapsed for display only. For example, a
+permanent employee reassignment and temporary shift coverage are different
+requests. The RO/EN vocabulary also distinguishes backup recovery and
+production deployment. Project term searches reserve up to 12 filtered
+procedure candidates in these cases. Phrase, historical and identifier
+searches keep their existing behavior. Other subjects use token and concept
+overlap. This sample can miss old rules and ambiguous paraphrases.
+
+## Before saving durable information
+
+Use `check_memory` with projectId, optional taskId, subject and text. Inspect
+each match's review status, revision and source. Local comparison uses shared
+concepts, polarity, numbers and explicit replacement language. It considers
+up to 48 additional accepted facts and 48 proposed agent records. The result
+returns at most five pointers. A match can indicate a duplicate, a possible
+duplicate, a possible conflict, a possible replacement or related evidence.
+Only the text comparison is exact. Review findings before any correction.
+No operation merges, deletes or promotes anything on the strength of a match.
+
+With `semantic: true`, the existing OpenAI allowlist, privacy filters,
+cancellation and budget govern a second opinion on bounded pairs. Only a
+returned modelSuggestion indicates model comparison. A null suggestion is an
+abstention. Long or withheld text stays local. A changed snapshot invalidates
+the assessment. Preview can incur cost. Writes never make this network call.
+
+Captures, record creation, owner notes and correction proposals also run the
+local comparison for facts, decisions and constraints inside the original
+transaction before persistence. `memoryCheck` is part of the idempotent
+receipt. Replaying a receipt preserves its original observations.
+
+## Personal preferences
+
+Set the optional `useContext`, `replyStyle` and `replyLanguage` through
+`settings.update` only at the owner's request. For example, a single-user
+installation can set `{"set":{"useContext":"personal_noncommercial"}}`.
+All authenticated connections to this installation share these enumerated
+defaults. The value `unspecified` clears a default. Panel language remains
+independent. These are preferences, never credentials, legal conclusions,
+permissions or cross-project record references. Read back `settings.read`.
+The defaults are visible in capabilities and in task reads when space allows.
+Before reverting to a strict older reader, remove only the three optional
+keys from the private preferences JSON atomically while the service is stopped.
+Preserve existing panel values and restore the previous release as usual.
+
+## Progressive tool discovery
+
+The full catalogue remains the default. Clients able to invoke tools by
+their original names may send `X-ContextKeep-Catalog: compact` to receive
+14 core schemas. Find operations using `get_capabilities` with a `query`
+such as `list records`. Request a specific schema with `toolName`, for
+example `list_records`. The client calls that original tool directly with
+its normal validation, annotations and permissions. Clients that restrict
+calls to advertised names should keep the full catalogue. The header only
+changes discovery. It grants no access and provides no generic execution tool.

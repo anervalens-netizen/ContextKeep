@@ -46,6 +46,8 @@ endpoints, data and deployment evidence remain private.
 
 ## Memory and retrieval improvement programme
 
+MCP 2.27 adds [personal preferences, local rule suggestions, comparison before capture and progressive tool discovery](docs/mcp/recall.md).
+
 The active [memory evolution tracker](MEMORY_EVOLUTION_TRACKER.md) records the
 complete improvement backlog, dependencies, status and acceptance evidence.
 Read the [detailed plan](docs/plans/2026-11-16-memory-evolution/PLAN.md) and

@@ -16,3 +16,5 @@ When the owner explicitly authorizes correction of an accepted rule, inspect its
 For execution-bound evidence, inspect retained output/artifacts first and supply the current runId/runRevision/externalJobId in runEvidence. An exit code alone is insufficient. Call verify_run separately after correlation is checked; never invent executor evidence.
 
 Use report_task_progress with fresh taskRevision and expectedProgressRecordId for an evidence-backed operational update. Before done, apply close-safely. Read back the resulting record/progress and report proposed status separately from accepted knowledge.
+
+When check_memory is available, preview durable new facts, decisions or constraints using the same project and task. Inspect related evidence and possible conflicts. Use semantic comparison only for provider-eligible text. Local memoryCheck on writes is an advisory snapshot. Preserve distinct observations, permissions and explicit correction steps.

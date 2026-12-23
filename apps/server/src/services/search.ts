@@ -1,3 +1,4 @@
+import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { SearchTemporalDto, EvidenceDto, RecordDto, SearchMatch, SearchMode, SearchResultDto, SearchScope } from "@contextkeep/shared";
 import type { Db } from "../db/client.js";
@@ -10,7 +11,7 @@ import { ApiError } from "../lib/errors.js";
 import { requireTaskScope } from "./task-scope.js";
 import { sourceBelongsToProject, sourceProjectScope } from "./source-membership.js";
 import { parseWorkingCheckpoint } from "./checkpoint.js";
-import { foldMemoryText } from "./memory-freshness.js";
+import { foldMemoryText, reviewOverdue } from "./memory-freshness.js";
 import { compareInstants } from "./instant.js";
 import { searchTemporal } from "./search-time.js";
 import { taskSearchStates } from "./task-search-state.js";
@@ -232,6 +233,7 @@ function searchScore(
   ftsHit: boolean,
   nowIso: string,
   temporalRanking: boolean,
+  intent: RecallIntent,
 ): Omit<RetrievedRecordMatch, "row" | "evidence"> {
   const temporal = searchTemporal(row, nowIso);
   // All lexical signals use the same normalized record and checkpoint text.
@@ -258,6 +260,9 @@ function searchScore(
   if (!temporalRanking || !profile.currentIntent || profile.historicalIntent) score += Math.max(0, -bm25) * 2;
   if (phraseMatch) score += 60;
   if (exactIdentifier) score += 1_000;
+  if (ruleMatch(intent, row) && row.reviewStatus === "accepted" && supportCount > 0 &&
+      (temporal.eligibility === "dated" || temporal.eligibility === "unknown") &&
+      !reviewOverdue(row, nowIso)) score += 140;
 
   if (profile.currentIntent && (!temporalRanking || !profile.historicalIntent)) {
     if (temporalRanking) score += temporal.currentAdjustment;
@@ -355,9 +360,10 @@ export function retrieveRecordMatches(
   const match = args.match ?? "terms";
   if (profile.tokens.length === 0 || (match === "phrase" && profile.rawTokens.length === 0)) return [];
 
+  const intent = args.temporalRanking && args.projectId && match === "terms" &&
+    !profile.historicalIntent && !profile.identifiers.length ? recallIntent(args.q) : undefined;
   const statusSql = sql.join(args.statuses.map((status) => sql`${status}`), sql`, `);
   const filters = [
-    sql`ck_records_fts MATCH ${buildFtsMatchExpr(profile, match)}`,
     sql`ck_records_fts.review_status IN (${statusSql})`,
   ];
   if (args.projectId) filters.push(sql`ck_records_fts.project_id = ${args.projectId}`);
@@ -389,7 +395,7 @@ export function retrieveRecordMatches(
   const identifierOrder = temporalRanking && profile.identifiers.length
     ? sql`CASE WHEN ${or(...profile.identifiers.map((identifier) => eq(records.id, identifier)))} THEN 0 ELSE 1 END`
     : sql`0 + 0`;
-  const ftsQuery = (laneFilter?: ReturnType<typeof sql>) => db
+  const ftsQuery = (laneFilter?: ReturnType<typeof sql>, expression = buildFtsMatchExpr(profile, match)) => db
     .select({
       row: records,
       bm25: sql<number>`bm25(ck_records_fts)`,
@@ -402,7 +408,7 @@ export function retrieveRecordMatches(
     })
     .from(records)
     .innerJoin(sql`ck_records_fts`, sql`ck_records_fts.record_id = ${records.id}`)
-    .where(and(...filters, ...recordFilterConditions(args), laneFilter));
+    .where(and(sql`ck_records_fts MATCH ${expression}`, ...filters, ...recordFilterConditions(args), laneFilter));
   const lexical = ftsQuery().orderBy(identifierOrder, sql`bm25(ck_records_fts)`, records.id).limit(overscanLimit).all();
   // When the lexical window fills, let the FTS index supply a second shortlist.
   // SQLite's date comparisons are only selection hints. Strict time, relevance
@@ -418,11 +424,19 @@ export function retrieveRecordMatches(
       )).orderBy(desc(eventTime), records.id).limit(laneLimit * 2).all()
     : ftsQuery(sql`ck_records_fts.review_status = 'superseded'`)
         .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(laneLimit * 2).all();
+  // Reserve bounded room for procedures even if common location words fill the
+  // main FTS window. Reuse every project, source, task and time predicate.
+  const procedures = !intent || !args.statuses.includes("accepted") ? [] :
+    ftsQuery(and(eq(records.reviewStatus, "accepted"), inArray(records.type, ["decision", "constraint"])),
+      expansion(intent).map(quoteFtsToken).join(" OR "))
+      .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(12).all();
+  const procedureHits = procedures.filter(hit => ruleMatch(intent, hit.row));
   const temporal = selectTemporal([...new Map(
     [...lexical, ...extra].map(candidate => [candidate.row.id, candidate]),
   ).values()]);
-  let saturated = lexical.length >= budget;
-  let candidates = [...new Map([...temporal, ...lexical].map((candidate) => [candidate.row.id, candidate])).values()]
+  let saturated = lexical.length >= budget || procedures.length === 12 ||
+    (procedureHits.length > 0 && new Set([...lexical, ...procedureHits].map(c => c.row.id)).size > budget);
+  let candidates = [...new Map([...temporal, ...procedureHits, ...lexical].map((candidate) => [candidate.row.id, candidate])).values()]
     .sort((a, b) => temporalRanking ? Number(isExactIdentifierMatch(b.row, profile)) - Number(isExactIdentifierMatch(a.row, profile)) : 0)
     .slice(0, budget);
 
@@ -498,10 +512,10 @@ export function retrieveRecordMatches(
   const profileForScoring = profile;
   const scored = candidates
     .map(({ row, bm25, ftsHit, supportCount }) => {
-      const details = searchScore(row, bm25, profileForScoring, Number(supportCount), ftsHit === 1, nowIso, temporalRanking);
+      const details = searchScore(row, bm25, profileForScoring, Number(supportCount), ftsHit === 1, nowIso, temporalRanking, intent);
       return { row, evidence: [] as EvidenceDto[], ...details };
     })
-    .filter((candidate) => isSearchMatch(candidate, profileForScoring, match, exactIdQuery))
+    .filter((candidate) => isSearchMatch(candidate, profileForScoring, match, exactIdQuery) || ruleMatch(intent, candidate.row))
     .sort((a, b) => {
       const recordIdOrder = temporalRanking
         ? Number(profile.identifiers.includes(b.row.id)) - Number(profile.identifiers.includes(a.row.id))
@@ -520,7 +534,9 @@ export function retrieveRecordMatches(
       };
       const currentOrder = current ? currentTier(a) - currentTier(b) : 0;
       const eventOrder = current ? compareInstants(b.temporal.rankTime ?? "", a.temporal.rankTime ?? "") : 0;
-      return recordIdOrder || identifierOrder || historyOrder || currentOrder || b.score - a.score ||
+      const subjectOrder = intent ? Number(fold(b.row.subject.trim()) === fold(args.q.trim())) -
+        Number(fold(a.row.subject.trim()) === fold(args.q.trim())) : 0;
+      return recordIdOrder || identifierOrder || historyOrder || currentOrder || subjectOrder || b.score - a.score ||
         b.matchedConceptCount - a.matchedConceptCount || eventOrder || a.bm25 - b.bm25 ||
         (current ? 0 : b.row.recordedAt.localeCompare(a.row.recordedAt)) || a.row.id.localeCompare(b.row.id);
     });
