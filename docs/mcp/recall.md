@@ -9,7 +9,7 @@ Pass a short current `focus` with `resume_task`, or describe the task in
 `get_work_context.task`. A resume of an open, blocked or in-progress task
 can use the title and current action when focus is absent. Treat
 `relevantRules` as leads. Read the indicated record before applying a rule,
-especially when `textOmitted` is true. Up to two accepted decisions or
+especially when `textOmitted` or `subjectOmitted` is true. Up to two accepted decisions or
 constraints can fit after the protected state. Their absence has no meaning
 about the existence of rules. The read stays local.
 

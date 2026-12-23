@@ -208,6 +208,7 @@ function assess(
     if (seen.has(key)) return [];
     seen.add(key);
     const chars = Array.from(clean);
+    const subjectChars = Array.from(title);
     return [
       {
         recordId: card.id,
@@ -217,7 +218,11 @@ function assess(
         effectiveFrom: card.effectiveFrom,
         effectiveTo: card.effectiveTo,
         observedAt: card.sourceEventAt,
-        subject: Array.from(title).slice(0, 120).join(""),
+        subject:
+          subjectChars.length > 400
+            ? subjectChars.slice(0, 399).join("") + "…"
+            : title,
+        subjectOmitted: subjectChars.length > 400,
         ...(preview
           ? {
               relation: shortlist[i]!.relation,

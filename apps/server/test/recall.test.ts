@@ -220,6 +220,21 @@ describe("bounded recall", () => {
     });
     expect(notice.relevantRules.matches).toHaveLength(1);
   });
+  it("retains the scope at the end of long rule titles in hints and preview", async () => {
+    const subject = "📚".repeat(140) + " only for the eastern branch";
+    const id = await note(policyText, subject);
+    const taskId = await task();
+    const hint = (await resume(taskId)).relevantRules.matches[0];
+    const check = await call("check_memory", {
+      projectId,
+      subject,
+      text: policyText,
+    });
+    for (const result of [hint, check.matches[0]]) {
+      expect(result.recordId).toBe(id);
+      expect(result.subject).toBe(subject);
+    }
+  });
   it("distinguishes duplication, overlap, polarity, changed quantities and replacement without merging", async () => {
     const subject = "Archive retention",
       text = "Keep backup copies for 30 days";
