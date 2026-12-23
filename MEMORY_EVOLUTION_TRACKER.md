@@ -13,7 +13,10 @@ preferences. ME-37 has advisory pair checks only. ME-41 retains default
 discovery plus opt-in compact schemas. The synthetic recall suite covers
 scope, time, revisions, replay, fallback and wire compatibility. This slice
 does not qualify automatic consolidation or close held-out efficacy checks.
-ME-45 measurements and installed release evidence remain private.
+ME-11 reads share the managed database generation with suggestions. The
+MCP regression checks reuse within that generation and fresh retrieval
+after an accepted project write. ME-45 measurements and installed release
+evidence remain private.
 
 ## Import validation and audit follow-up
 

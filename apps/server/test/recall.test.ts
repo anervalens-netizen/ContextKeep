@@ -112,6 +112,26 @@ function resume(taskId: string, options = {}) {
   });
 }
 describe("bounded recall", () => {
+  it("reuses task matches within one generation and refreshes after a project write", async () => {
+    const input = { projectId, task: focus, totalContextBudgetChars: 60000 };
+    const prepare = vi.spyOn(app.app.ck.deps.sqlite, "prepare");
+    const searched = () =>
+      prepare.mock.calls.some(([query]) => /ck_records_fts MATCH/.test(query));
+    try {
+      await call("get_work_context", input);
+      expect(searched()).toBe(true);
+      prepare.mockClear();
+      await call("get_work_context", input);
+      expect(searched()).toBe(false);
+      const recordId = await note();
+      prepare.mockClear();
+      const refreshed = await call("get_work_context", input);
+      expect(searched()).toBe(true);
+      expect(refreshed.relevantRules.matches[0].recordId).toBe(recordId);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
   it("finds operational rules under paraphrases and preserves literal, project and temporal scope", async () => {
     const id = await note();
     await note(
