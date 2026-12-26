@@ -500,6 +500,14 @@ partial passages, three topical leads and two wrong-endpoint passages.
 The manual audit leaves the frozen labels and reported comparisons intact.
 V-07 remains partial.
 
+**MCP 2.29 source checks.** V-07 includes saturated automated review
+traffic, release reports across time and authority boundaries, and a
+precise cutoff applied before candidate clipping and remote selection.
+A later comparable report is a reason to recheck the evidence. Neither
+the wording nor the existence of a report certifies a deployment.
+Keep exact identifiers, provisional status, history and scope controls in
+the paired evaluation. Measure default and explicit time bounds separately.
+
 **2026-11-19 paired scoring check.** The installed baseline and [PR #42](https://github.com/anervalens-netizen/ContextKeep/pull/42)
 ran the actual MCP search handler against identical copies of a consistent
 SQLite snapshot. There were 73 frozen real questions and four independently

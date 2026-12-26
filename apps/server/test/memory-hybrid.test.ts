@@ -408,3 +408,72 @@ describe("ME-39 bounded semantic retrieval", () => {
     expect(removed().records).toHaveLength(0);
   });
 });
+
+it("keeps backfills and subsequent edits out of both provider stages and the recent list", async () => {
+  const { add, plan, ai } = await fixture();
+  const valid = add({ text: "River public path" });
+  for (const field of ["createdAt", "updatedAt", "recordedAt"])
+    add({ [field]: "2024-06-05T12:00:00.000001Z", text: "Later restricted path" });
+  const results = (await plan({ q: "path", recordedThrough: when }))();
+  expect(results.records.map(r => r.id)).toEqual([valid]);
+  expect(ai.decide).toHaveBeenCalledOnce();
+  expect(JSON.stringify(vi.mocked(ai.embed).mock.calls)).not.toContain("restricted");
+  expect(JSON.stringify(vi.mocked(ai.decide).mock.calls)).not.toContain("restricted");
+});
+
+it("recovers a specific task from repetitive review evidence locally and after provider ordering", async () => {
+  const { deps, projectId, foreign, add, plan } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const label = "Synthetic PR review evidence: complete";
+  for (let n = 0; n < 110; n++) add({ ...report, subject: label,
+    text: "River project current transport route published on hosting service " + n,
+    sourceEventAt: when, volatile: 1 });
+  const task = add({ ...report, type: "action", subject: "Suspension bridge",
+    text: "River transport repairs at the bridge" });
+  add({ ...report, subject: "Bridge", text: "River bridge transport repairs", projectId: foreign });
+  const options = { projectId, q: "Which river transport project has bridge repairs published on the hosting service?",
+    scope: "working", limit: 5 } as const;
+  for (const result of [search(deps, options), (await plan(options))()]) {
+    expect(result.workingRecords.map(r => r.id)).toContain(task);
+    expect(result.workingRecords.every(r => r.projectId === projectId)).toBe(true);
+    expect(result.workingRecords).toHaveLength(5);
+    expect(result.completeness.workingRecords).toMatchObject({ candidateLimitReached: true, mayHaveMore: true });
+  }
+  const exact = search(deps, { ...options, q: label, match: "phrase" });
+  expect(exact.workingRecords.every(r => r.subject === label)).toBe(true);
+});
+
+it("checks a numbered release within one project and keeps older blockers discoverable", async () => {
+  const { deps, projectId, foreign, add } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const start = "2024-06-05T13:00:00Z";
+  const waiting = add({ ...report, subject: "PR #73 pending review", text: "Harbor release blocked" });
+  for (let n = 0; n < 90; n++) add({ ...report, subject: "Harbor service release " + n,
+    text: "Current harbor release status PR #730", sourceEventAt: when, volatile: 1 });
+  const deployed = add({ ...report, text: "PR #73 deployed", recordedAt: start });
+  add({ ...report, text: "PR #73 current harbor release", projectId: foreign });
+  add({ ...report, text: "PR #73 not yet effective", recordedAt: "2024-06-06T00:00Z",
+    effectiveFrom: "2100-01-01T00:00:00Z" });
+  const options = { q: "Current harbor release status for PR #73", projectId, scope: "working", limit: 5 } as const;
+  const list = (patch = {}) => search(deps, { ...options, ...patch }).workingRecords.map(r => r.id);
+  expect(list()[0]).toBe(deployed);
+  expect(list()).not.toContain(waiting);
+  expect(list({ recordedThrough: when })[0]).toBe(waiting);
+  expect(list({ q: "PR #73 pending review", match: "phrase" })).toEqual([waiting]);
+  const reversed = add({ ...report, text: "PR #73 rolled back", recordedAt: "2024-06-07T10:00Z" });
+  expect(list()[0]).toBe(reversed);
+  const earlier = search(deps, { ...options, limit: 150 }).workingRecords.find(r => r.id === waiting);
+  expect(earlier?.temporal?.newerReference).toBe("report");
+});
+
+it("compares observed release times across late imports without using capture time as an event", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report", subject: "PR #98" } as const;
+  const newer = add({ ...common, text: "Deployment reversed", sourceEventAt: "2024-05-04T10:00:00Z" });
+  add({ ...common, text: "Current release deployed", recordedAt: "2024-09-10T00:00:00Z", sourceEventAt: "2024-05-04T09:00:00Z" });
+  const r = search(deps, { q: "Current release for PR #98", projectId, scope: "working", limit: 2 });
+  expect(r.workingRecords[0]?.id).toBe(newer);
+  expect(r.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
+  expect(r.workingRecords[1]?.temporal?.newerReference).toBe("observation");
+  expect(r.workingRecords).toHaveLength(2);
+});
