@@ -6,7 +6,7 @@ import type { MemoryAI } from "./memory-openai.js";
 import { loadEvidenceFor } from "./mappers.js";
 import { foldMemoryText } from "./memory-freshness.js";
 import { safeText } from "./redaction.js";
-import { conversational, diversify, reviewReport } from "./search-selection.js";
+import { conversational, diversify, hostOnlyReview, reviewReport } from "./search-selection.js";
 import { buildSearchProfile, search } from "./search.js";
 
 /** The caller owns a bounded cache per project and embedding model. Never cache queries. */
@@ -114,6 +114,7 @@ function collect(
     limit: capacity + 1,
     hydrateEvidence: false,
   });
+  const profile = buildSearchProfile(input.q);
   const candidates: Candidate[] = [];
   const saturated = new Set<Section>();
   const revisions: unknown[] = [];
@@ -141,6 +142,8 @@ function collect(
       const version = versions.get(row.id);
       if (!version || version.outsideProject) continue;
       if (!eligible(row, section, input)) continue;
+      // The recent window must not reintroduce a link-only review hit.
+      if (section === "workingRecords" && !ranks.has(row.id) && hostOnlyReview(profile, row)) continue;
       const text = outbound(row.subject + "\n" + row.text, sanitize);
       if (!text) {
         withheld = true;
@@ -379,7 +382,7 @@ export async function hybridPlan(
         const page = result.completeness[section];
         const ordered = section === "workingRecords" && conversational(profile)
           ? diversify(rows,
-              row => isExact(row) || row.taskState?.matchedProgress ? undefined : String(temporalTier(row, profile.currentIntent) >= 2),
+              row => isExact(row) || row.taskState?.matchedProgress ? undefined : String(temporalTier(row, profile.currentIntent)),
               row => reviewReport(row.subject))
           : rows;
         result[section] = ordered.slice(0, page.limit);

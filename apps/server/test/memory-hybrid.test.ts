@@ -545,3 +545,31 @@ it("keeps blocker questions on the normal search path", async () => {
     expect(rows[0]?.temporal?.newerReference).toBeUndefined();
   }
 });
+
+it.each(["local", "assisted"])("keeps all dated review evidence ahead of undated tasks in current %s searches", async mode => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const reports = ["east", "west"].map(part => add({ ...common, subject: "Synthetic PR review report",
+    text: "River bridge " + part, sourceEventAt: when, volatile: 1 }));
+  add({ ...common, type: "action", subject: "Bridge", text: "River bridge construction" });
+  const input = { q: "current river bridge", scope: "working", projectId, limit: 2 } as const;
+  const result = mode === "local" ? search(deps, input) : (await plan(input))();
+  expect(result.workingRecords.map(r => r.id).sort()).toEqual(reports.sort());
+});
+
+it("distinguishes incidental link hosts from substantive words in long review-heavy searches", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const report = { ...common, subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1 };
+  const host = "https://forge.example.com/team/";
+  for (let n = 0; n < 20; n++) add({ ...report, text: host + n });
+  const relevant = add({ ...report, text: "Bridge designs " + host });
+  const task = add({ ...common, type: "action", subject: "River bridge designs" });
+  const input = { q: "Which river bridge designs are currently using Forge components?",
+    scope: "working", projectId, limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id)).toEqual([relevant, task]);
+  }
+  expect(search(deps, { ...input, q: "current Forge review evidence" }).workingRecords).toHaveLength(5);
+  expect(search(deps, { ...input, q: "Forge" }).workingRecords).toHaveLength(5);
+});

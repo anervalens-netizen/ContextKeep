@@ -134,8 +134,10 @@ The web search control uses UTC and a distinct offline cache entry.
 
 In project working searches, longer term queries can reserve up to four
 scoring slots for distinctive terms in the scoped lexical sample. Repeated
-automated review reports fill spare places after diverse results. Explicit
-review, phrase and identifier lookups remain available. No history is deleted.
+automated review reports fill spare places within the same temporal tier.
+For conversational questions of six or more tokens, a link host alone is
+insufficient lexical evidence in an automated review. Explicit review,
+phrase and identifier lookups remain available. No history is deleted.
 
 For a current release question naming a single PR (for example
 `Is PR #17 in production?`), the working bucket checks up to sixteen

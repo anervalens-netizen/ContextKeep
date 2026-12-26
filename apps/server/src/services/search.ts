@@ -14,7 +14,7 @@ import { sourceBelongsToProject, sourceProjectScope } from "./source-membership.
 import { parseWorkingCheckpoint } from "./checkpoint.js";
 import { foldMemoryText, reviewOverdue } from "./memory-freshness.js";
 import { compareInstants, instantKey } from "./instant.js";
-import { conversational, diversify, focusTerms, referenceRanks, releaseReference, reviewReport } from "./search-selection.js";
+import { conversational, diversify, focusTerms, hostOnlyReview, referenceRanks, releaseReference, reviewReport } from "./search-selection.js";
 import { searchTemporal } from "./search-time.js";
 import { taskSearchStates } from "./task-search-state.js";
 
@@ -554,12 +554,18 @@ export function retrieveRecordMatches(
       return { row, evidence: [] as EvidenceDto[], ...details };
     })
     .filter((candidate) => isSearchMatch(candidate, profileForScoring, match, exactIdQuery) || ruleMatch(intent, candidate.row));
+  if (varied) scored = scored.filter(hit => hit.phraseMatch || !hostOnlyReview(profile, hit.row));
   const referenceRank = ref ? referenceRanks(scored, ref, nowIso) : undefined;
   const focusedIds = new Set(focused.map(c => c.row.id));
   const priority = (hit: RetrievedRecordMatch) => {
     // Prefix-only matches never acquire a boost for an unrelated concept.
     if (!focusedIds.has(hit.row.id) || hit.row.type !== "action") return 0;
     return Number(hit.matchedConcepts.some(c => terms.includes(c)));
+  };
+  const currentTier = (candidate: RetrievedRecordMatch) => {
+    if (candidate.row.reviewStatus === "superseded") return 3;
+    if (candidate.temporal.currentAdjustment > 0) return 0;
+    return candidate.temporal.currentAdjustment < 0 ? 2 : 1;
   };
   scored.sort((a, b) => {
       const recordIdOrder = temporalRanking
@@ -572,11 +578,6 @@ export function retrieveRecordMatches(
       // A safe dated current claim precedes lexically stronger uncertain or
       // future claims; exact identifiers still take precedence over timing.
       // Within each eligibility group the existing lexical order is retained.
-      const currentTier = (candidate: RetrievedRecordMatch) => {
-        if (candidate.row.reviewStatus === "superseded") return 3;
-        if (candidate.temporal.currentAdjustment > 0) return 0;
-        return candidate.temporal.currentAdjustment < 0 ? 2 : 1;
-      };
       const currentOrder = current ? currentTier(a) - currentTier(b) : 0;
       const eventOrder = current ? compareInstants(b.temporal.rankTime ?? "", a.temporal.rankTime ?? "") : 0;
       const titleRank = (row: RecordRow) => {
@@ -598,7 +599,7 @@ export function retrieveRecordMatches(
 
   if (varied && scored.some(hit => reviewReport(hit.row.subject))) {
     scored = diversify(scored, hit => hit.phraseMatch ? undefined :
-      String(current && hit.temporal.currentAdjustment < 0), hit => reviewReport(hit.row.subject));
+      String(current ? currentTier(hit) : 0), hit => reviewReport(hit.row.subject));
   }
   if (args.completeness) args.completeness.mayHaveMore = args.completeness.candidateLimitReached || scored.length > args.limit;
   const selected = args.synthesisThreshold
