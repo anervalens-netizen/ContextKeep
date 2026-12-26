@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { SearchTemporalDto, EvidenceDto, RecordDto, SearchMatch, SearchMode, SearchResultDto, SearchScope } from "@contextkeep/shared";
@@ -14,7 +15,7 @@ import { sourceBelongsToProject, sourceProjectScope } from "./source-membership.
 import { parseWorkingCheckpoint } from "./checkpoint.js";
 import { foldMemoryText, reviewOverdue } from "./memory-freshness.js";
 import { compareInstants, instantKey } from "./instant.js";
-import { conversational, diversify, focusTerms, hostOnlyReview, referenceRanks, releaseReference, reviewReport } from "./search-selection.js";
+import { conversational, diversify, focusTerms, referenceRanks, releaseReference, reviewReport } from "./search-selection.js";
 import { searchTemporal } from "./search-time.js";
 import { taskSearchStates } from "./task-search-state.js";
 
@@ -204,8 +205,55 @@ function checkpointSearchText(value: unknown): string {
   ].join(" ");
 }
 
-function rowSearchText(row: RecordRow): string {
+type SearchableText = Pick<RecordDto, "id" | "subject" | "predicate" | "text" | "valueJson">;
+
+function rowSearchText(row: SearchableText): string {
   return `${row.subject} ${row.predicate ?? ""} ${row.text} ${checkpointSearchText(row.valueJson)}`;
+}
+
+// Recheck only the bounded, scoped review candidates. A host repeated in
+// automated reports is not topical evidence. Use the same Porter tokenizer,
+// prefixes and aliases after removing hosts. URL paths remain searchable.
+export function hostOnlyReviewIds(profile: SearchProfile, rows: SearchableText[]) {
+  const hidden = new Set<string>();
+  if (profile.tokens.length < 6 || !conversational(profile)) return hidden;
+  // "pe" (on) can prefix "pending". A generic current-state expansion
+  // can match every checkpoint. Neither establishes what the report covers.
+  // Keep the user's literal time terms and all substantive concept aliases.
+  const topic = { ...profile, tokens: profile.tokens.filter(t => t !== "pe"),
+    concepts: profile.concepts.filter(c => c !== "current" && c !== "pe") };
+  const ambiguous: [string, string][] = [];
+  for (const row of rows) {
+    if (!reviewReport(row.subject)) continue;
+    const hosts = new Set<string>();
+    const rest = rowSearchText(row).replace(/https?:\/\/([\p{L}\p{N}.-]+)/giu, (_, host: string) => {
+      for (const word of tokenizeSearch(host)) hosts.add(word);
+      return " ";
+    });
+    if (!topic.tokens.some(t => hosts.has(t))) continue;
+    const words = new Set(tokenizeSearch(rest));
+    if (topic.tokens.some(t => words.has(t)) || [...words].some(word => {
+      const alias = CONCEPT_ALIASES[word];
+      return alias && topic.concepts.includes(alias);
+    })) continue;
+    ambiguous.push([row.id, rest]);
+  }
+  if (!ambiguous.length) return hidden;
+  // Never write to the project database or cache unredacted review text.
+  const scratch = new Database(":memory:");
+  try {
+    scratch.exec("CREATE VIRTUAL TABLE prose USING fts5(id UNINDEXED, body, tokenize='porter unicode61')");
+    const add = scratch.prepare("INSERT INTO prose(id,body) VALUES(?,?)");
+    scratch.transaction(() => {
+      for (const [id, text] of ambiguous) {
+        add.run(id, text);
+        hidden.add(id);
+      }
+    })();
+    const matches = scratch.prepare("SELECT id FROM prose WHERE prose MATCH ?");
+    for (const row of matches.all(buildFtsMatchExpr(topic, "terms")) as { id: string }[]) hidden.delete(row.id);
+    return hidden;
+  } finally { scratch.close(); }
 }
 
 function isExactIdentifierMatch(row: RecordRow, profile: SearchProfile, foldedText?: string): boolean {
@@ -554,7 +602,10 @@ export function retrieveRecordMatches(
       return { row, evidence: [] as EvidenceDto[], ...details };
     })
     .filter((candidate) => isSearchMatch(candidate, profileForScoring, match, exactIdQuery) || ruleMatch(intent, candidate.row));
-  if (varied) scored = scored.filter(hit => hit.phraseMatch || !hostOnlyReview(profile, hit.row));
+  if (varied) {
+    const hidden = hostOnlyReviewIds(profile, scored.map(hit => hit.row));
+    scored = scored.filter(hit => hit.phraseMatch || !hidden.has(hit.row.id));
+  }
   const referenceRank = ref ? referenceRanks(scored, ref, nowIso) : undefined;
   const focusedIds = new Set(focused.map(c => c.row.id));
   const priority = (hit: RetrievedRecordMatch) => {

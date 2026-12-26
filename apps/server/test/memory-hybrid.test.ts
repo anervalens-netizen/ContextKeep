@@ -573,3 +573,36 @@ it("distinguishes incidental link hosts from substantive words in long review-he
   expect(search(deps, { ...input, q: "current Forge review evidence" }).workingRecords).toHaveLength(5);
   expect(search(deps, { ...input, q: "Forge" }).workingRecords).toHaveLength(5);
 });
+
+it("keeps stem, prefix and concept matches outside review link hosts", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report",
+    subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1 } as const;
+  const host = "https://forge.example.com/team";
+  const ids = ["Bridge design", "Bridgework", "Verificare"].map(word =>
+    add({ ...report, text: word + " " + host }));
+  add({ ...report, text: host });
+  const input = { q: "Which bridges currently require additional maintenance using Forge components and verification?",
+    scope: "working", projectId, limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id).sort()).toEqual(ids.sort());
+  }
+});
+
+it("does not mistake routine status words in a checkpoint for a topical match", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const report = { ...common, subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1,
+    text: "Result https://forge.example.com/team" };
+  const make = (summary: string) => add({ ...report, valueJson: JSON.stringify({
+    kind: "working_checkpoint", summary, nextAction: null, blockers: [], artifactRefs: [],
+  }) });
+  make("Current pending result");
+  const target = make("Bridge maintenance");
+  const task = add({ ...common, type: "action", subject: "Bridge design" });
+  const input = { q: "Sunt active schimbările făcute pe Forge pentru proiecte cu bridge design?",
+    projectId, scope: "working", limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id)).toEqual([target, task]);
+  }
+});

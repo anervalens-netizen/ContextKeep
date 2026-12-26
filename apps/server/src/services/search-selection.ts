@@ -19,22 +19,6 @@ export function reviewReport(subject: string) {
   return /^(?:.{1,60} )?(?:pr|code|pull request) review (?:evidence|report)(?:\b|:)/iu.test(subject);
 }
 
-// A hosting domain repeated in automated reports is not topical evidence.
-// Match the same normalized tokens outside the host, including the URL path.
-// Short, historical, explicit review and identifier searches keep all hits.
-export function hostOnlyReview(profile: SearchProfile, row: { subject: string; text: string; predicate?: string | null }) {
-  if (profile.tokens.length < 6 || !reviewReport(row.subject) || !conversational(profile)) return false;
-  const hosts = new Set<string>();
-  const rest = fold(row.subject + " " + (row.predicate ?? "") + " " + row.text)
-    .replace(/https?:\/\/([\p{L}\p{N}.-]+)/gu, (_, host: string) => {
-      for (const word of host.match(/[\p{L}\p{N}]+/gu) ?? []) hosts.add(word);
-      return " ";
-    });
-  if (!profile.tokens.some(t => hosts.has(t))) return false;
-  const words = new Set(rest.match(/[\p{L}\p{N}]+/gu));
-  return !profile.tokens.some(t => words.has(t));
-}
-
 // Reserve alternatives to repeated automation in the same project and eligibility group.
 // The first report retains its place. All repeats remain available for backfill.
 export function diversify<T>(

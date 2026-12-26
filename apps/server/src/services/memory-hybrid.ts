@@ -6,8 +6,8 @@ import type { MemoryAI } from "./memory-openai.js";
 import { loadEvidenceFor } from "./mappers.js";
 import { foldMemoryText } from "./memory-freshness.js";
 import { safeText } from "./redaction.js";
-import { conversational, diversify, hostOnlyReview, reviewReport } from "./search-selection.js";
-import { buildSearchProfile, search } from "./search.js";
+import { conversational, diversify, reviewReport } from "./search-selection.js";
+import { buildSearchProfile, hostOnlyReviewIds, search } from "./search.js";
 
 /** The caller owns a bounded cache per project and embedding model. Never cache queries. */
 export interface VectorCache {
@@ -138,12 +138,14 @@ function collect(
       window.map((row) => row.id),
       [],
     );
+    const hidden = section === "workingRecords"
+      ? hostOnlyReviewIds(profile, window.filter(row => !ranks.has(row.id))) : undefined;
     for (const row of window) {
       const version = versions.get(row.id);
       if (!version || version.outsideProject) continue;
       if (!eligible(row, section, input)) continue;
       // The recent window must not reintroduce a link-only review hit.
-      if (section === "workingRecords" && !ranks.has(row.id) && hostOnlyReview(profile, row)) continue;
+      if (hidden?.has(row.id)) continue;
       const text = outbound(row.subject + "\n" + row.text, sanitize);
       if (!text) {
         withheld = true;
