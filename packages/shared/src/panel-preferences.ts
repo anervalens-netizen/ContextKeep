@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const TaskNavigationView = z.enum(["recent", "attention", "active", "current", "deferred", "history"]);
+export type TaskNavigationView = z.infer<typeof TaskNavigationView>;
+
 export const PanelPreferences = z.strictObject({
   useContext: z
     .enum(["unspecified", "personal_noncommercial", "organization"])

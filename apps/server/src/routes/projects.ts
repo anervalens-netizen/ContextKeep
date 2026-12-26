@@ -1,3 +1,4 @@
+import { TaskNavigationView } from "@contextkeep/shared";
 import { listTasks, getTaskView } from "../services/workflow.js";
 import {
   projectDossier,
@@ -34,7 +35,7 @@ export function registerProjectRoutes(app: FastifyInstance): void {
     limit: z.coerce.number().int().min(1).max(50).default(20),
     selection: z.enum(["all_actions", "actual_tasks"]).default("all_actions"),
     q: z.string().trim().min(1).max(200).optional(),
-    view: z.enum(["recent","attention","active"]).optional(),
+    view: TaskNavigationView.optional(),
   });
   const dossierPage = page.extend({
     attentionOffset: z.coerce.number().int().min(0).optional(),

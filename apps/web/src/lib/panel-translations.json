@@ -1710,5 +1710,33 @@
   "Pregătește contextul": {
     "ro": "Pregătește contextul",
     "en": "Prepare context"
+  },
+  "De verificat acum": {
+    "ro": "De verificat acum",
+    "en": "Check now"
+  },
+  "Amânate": {
+    "ro": "Amânate",
+    "en": "Deferred"
+  },
+  "După închidere": {
+    "ro": "După închidere",
+    "en": "After closure"
+  },
+  "Fără sarcină asociată": {
+    "ro": "Fără sarcină asociată",
+    "en": "Unassigned to tasks"
+  },
+  "Blocante": {
+    "ro": "Blocante",
+    "en": "Blocking"
+  },
+  "Verificări": {
+    "ro": "Verificări",
+    "en": "Checks"
+  },
+  "Istoric": {
+    "ro": "Istoric",
+    "en": "History"
   }
 }

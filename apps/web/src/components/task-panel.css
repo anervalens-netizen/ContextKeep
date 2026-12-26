@@ -353,3 +353,5 @@
 .ck-context-buttons button {
   min-height: 44px;
 }
+
+.ck-triage { display: grid; gap: .25rem; padding-block: .4rem; overflow-wrap: anywhere; }

@@ -107,3 +107,15 @@ describe("search effective task state", () => {
     expect(screen.queryByTestId("task-state-provenance")).toBeNull();
   });
 });
+
+it("links a matched earlier step separately from the effective state", () => {
+  const prior = "44444444-4444-4444-8444-444444444444";
+  render(<RecordCard record={record({ taskState: taskState({
+    matchedProgress: { recordId: prior, recordedAt, revision: 1, field: "nextAction",
+      reviewStatus: "proposed", evidenceBasis: "agent_report" },
+  }) })} />);
+  expect(screen.getByRole("link", { name: "Inspect matched report" }).getAttribute("href"))
+    .toBe(`/projects/${projectId}?recordId=${prior}`);
+  expect(screen.getByRole("link", { name: "Inspect state source" }).getAttribute("href"))
+    .toBe(`/projects/${projectId}?recordId=${progressId}`);
+});

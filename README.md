@@ -46,6 +46,8 @@ endpoints, data and deployment evidence remain private.
 
 ## Memory and retrieval improvement programme
 
+MCP 2.28 adds [scoped task lookup, separate attention views and HTTP throttling guidance](docs/mcp/recall.md#task-lookup-and-attention).
+
 MCP 2.27 adds [personal preferences, local rule suggestions, comparison before capture and progressive tool discovery](docs/mcp/recall.md).
 
 The active [memory evolution tracker](MEMORY_EVOLUTION_TRACKER.md) records the

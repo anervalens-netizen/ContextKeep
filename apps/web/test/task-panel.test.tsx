@@ -237,6 +237,14 @@ it("uses the saved landing view and requests a fresh bounded list when changing 
       .getByRole("button", { name: "Active", exact: true })
       .getAttribute("aria-pressed"),
   ).toBe("true");
+  for (const [name, selected] of [
+    ["De verificat acum", "current"], ["Amânate", "deferred"], ["După închidere", "history"],
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name, exact: true }));
+    await waitFor(() => expect(tasks).toHaveBeenLastCalledWith("project", 0, {
+      selection: "actual_tasks", view: selected,
+    }));
+  }
 });
 
 it("retries a failed task list without changing selection and navigates back with breadcrumbs", async () => {

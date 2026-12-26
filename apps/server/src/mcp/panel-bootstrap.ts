@@ -1,3 +1,4 @@
+import type { TaskNavigationView } from "@contextkeep/shared";
 import {
   DEFAULT_PANEL_PREFERENCES,
   type PanelPreferences,
@@ -20,7 +21,7 @@ export function panelProjects(deps: ServiceDeps, page: { offset: number; limit: 
 }
 export function panelTasks(deps: ServiceDeps, input: {
   projectId: string; offset: number; limit: number;
-  selection: "all_actions" | "actual_tasks"; q?: string; view?: "recent" | "attention" | "active";
+  selection: "all_actions" | "actual_tasks"; q?: string; view?: TaskNavigationView;
 }) {
   const result = listTasks(deps, input.projectId, input.offset, input.limit, input.selection, input.q, input.view);
   return { ...result, projection: "selector" as const, items: result.items.map(task => ({

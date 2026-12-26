@@ -470,7 +470,14 @@ describe("private ContextKeep MCP", () => {
     const { t } = await setup(); let limited = false;
     for (let i = 0; i < 122; i++) {
       const response = await rpc(t, "tools/list");
-      if (response.statusCode === 429) { limited = true; break; }
+      if (response.statusCode === 429) {
+        limited = true;
+        const seconds = Number(response.headers["retry-after"]);
+        expect(seconds).toBeGreaterThanOrEqual(0);
+        expect(response.headers["cache-control"]).toBe("no-store");
+        expect(response.json()).toMatchObject({ code: "rate_limit", retryAfterSeconds: seconds });
+        break;
+      }
       expect(response.statusCode).toBe(200);
     }
     expect(limited).toBe(true);
@@ -711,7 +718,7 @@ describe("MCP complete memory workflow", () => {
     expect(result.structuredContent.error.issues[0].message).toContain("15");
     const cap=await ok(t,"get_capabilities",{});
     expect(cap.tools).toHaveLength(64);
-    expect(cap.version).toBe("2.27.0");
+    expect(cap.version).toBe("2.28.0");
     expect(cap.applicationVersion).toBe("0.1.0");
     expect(cap.schemaVersion).toBe(19);
     expect(cap.contractVersion).toBe("mcp-first-v1");

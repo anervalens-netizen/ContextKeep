@@ -1,3 +1,4 @@
+import type { TaskNavigationView } from "@contextkeep/shared";
 import { taskSelectionPredicate, type TaskSelection } from "./task-selection.js";
 import { enqueueExecutionEvent } from "./workflow-events.js";
 import { taskDossier, getTaskProgress, effectiveTaskState, taskNavigationPage } from "./operational-dossier.js";
@@ -509,7 +510,7 @@ export function listTasks(
   limit = 50,
   selection: TaskSelection = "all_actions",
   q?: string,
-  view?: "recent" | "attention" | "active",
+  view?: TaskNavigationView,
   projection: "full" | "compact" = "full",
 ) {
   if (view) {
@@ -523,9 +524,9 @@ export function listTasks(
   const selected = taskSelectionPredicate(selection);
   const rows = deps.sqlite
     .prepare(
-      `SELECT id,project_id AS projectId,subject,text,task_status AS taskStatus,review_status AS reviewStatus,revision FROM records r WHERE project_id=? AND type='action' AND review_status IN ('accepted','proposed') AND ${selected}${search} ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?`,
+      `SELECT id,project_id AS projectId,subject,text,task_status AS taskStatus,review_status AS reviewStatus,revision FROM records r WHERE project_id=? AND type='action' AND review_status IN ('accepted','proposed') AND ${selected}${search} ORDER BY ${query ? "lower(r.subject)=lower(?) DESC," : ""} updated_at DESC,id DESC LIMIT ? OFFSET ?`,
     )
-    .all(...parameters, limit, offset);
+    .all(...parameters, ...(query ? [query] : []), limit, offset);
   const total = (
     deps.sqlite
       .prepare(

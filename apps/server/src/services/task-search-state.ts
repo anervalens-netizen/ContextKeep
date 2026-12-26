@@ -21,7 +21,8 @@ export function taskSearchStates(
     SELECT r.id FROM records r
     WHERE r.id IN (${ids.map(() => "?").join(",")})
       AND r.type='action' AND r.project_id IS NOT NULL
-      AND r.review_status IN ('accepted','proposed')
+      -- Select by the short list of IDs, never by the project-wide status index.
+      AND +r.review_status IN ('accepted','proposed')
       AND ${taskSelectionPredicate("actual_tasks")}
   `).all(...ids) as { id: string }[]).map((row) => row.id));
   if (taskIds.size === 0) return result;

@@ -1,3 +1,4 @@
+import type { TaskNavigationView } from "@contextkeep/shared";
 import { describeToolError } from "../lib/tool-error.js";
 import { usePanelText } from "../lib/panel-locale.js";
 import type { PanelPreferences } from "@contextkeep/shared";
@@ -75,7 +76,7 @@ export interface TaskTransport {
     attentionOffset?: number,
     options?: {
       selection?: "actual_tasks" | "all_actions";
-      view?: "recent" | "attention" | "active";
+      view?: TaskNavigationView;
       q?: string;
     },
   ) => Promise<ProjectDossier>;
@@ -104,7 +105,7 @@ export interface TaskTransport {
     options?: {
       selection?: "actual_tasks" | "all_actions";
       q?: string;
-      view?: "recent" | "attention" | "active";
+      view?: TaskNavigationView;
     },
   ): Promise<{ items: Task[]; nextOffset: number | null }>;
   task(projectId: string, taskId: string, offset?: number): Promise<TaskView>;
@@ -147,7 +148,7 @@ export function TaskPanel({
   const [taskFilter, setTaskFilter] = useState<"actual_tasks" | "all_actions">(
     initialTaskVisibility,
   );
-  const [taskView, setTaskView] = useState(initialLandingView);
+  const [taskView, setTaskView] = useState<TaskNavigationView>(initialLandingView);
   useEffect(
     () => setTaskFilter(initialTaskVisibility),
     [initialTaskVisibility],
@@ -504,7 +505,7 @@ export function TaskPanel({
           </button>
         )}
         <nav aria-label={tr("Task views")} className="ck-filter-controls">
-          {(["recent", "attention", "active"] as const).map((value) => (
+          {(["recent", "attention", "active", "current", "deferred", "history"] as const).map((value) => (
             <button
               key={value}
               aria-pressed={taskView === value}
@@ -515,6 +516,9 @@ export function TaskPanel({
                   recent: tr("Recente"),
                   attention: tr("Atenție"),
                   active: tr("Active"),
+                  current: tr("De verificat acum"),
+                  deferred: tr("Amânate"),
+                  history: tr("După închidere"),
                 }[value]
               }
             </button>
@@ -626,6 +630,7 @@ export function TaskPanel({
           projectId={projectId}
           load={loadOverview}
           serverFiltered
+          showAttentionList={taskView === "recent" && !taskQuery.trim()}
           refreshIntervalMs={refreshIntervalMs}
           onTask={(id) => {
             if (!hostActions?.pending) setTaskId(id);

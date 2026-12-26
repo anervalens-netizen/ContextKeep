@@ -93,6 +93,11 @@ const TaskStateProvenanceDto = z.object({
 /** Current operational projection on task search hits. Record status remains
  * historical input; a proposed progress report does not become accepted truth. */
 export const SearchTaskStateDto = z.object({
+  /** A discovery pointer only. The matched report may no longer control state. */
+  matchedProgress: TaskStateProvenanceDto.extend({
+    field: z.literal("nextAction"),
+    revision: z.number().int().positive(),
+  }).optional(),
   effectiveState: z.union([TaskStatus, z.literal("unknown")]),
   stateSource: z.enum(["task_record", "reported_progress", "unknown"]),
   progress: TaskStateProvenanceDto.extend({
@@ -152,6 +157,7 @@ export const SearchTemporalDto = z.object({
 export type SearchTemporalDto = z.infer<typeof SearchTemporalDto>;
 export const SearchRankingDto = z.object({
   policy: z.literal("bounded-temporal-v1"),
+  lexicalScoringLimit: z.number().int().positive().optional(),
   intent: z.enum(["current", "historical", "mixed", "unspecified"]),
   notes: z.array(z.string()),
 });

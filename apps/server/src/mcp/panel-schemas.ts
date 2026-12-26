@@ -1,3 +1,4 @@
+import { TaskNavigationView } from "@contextkeep/shared";
 import { z } from "zod";
 
 // Shared with the host-contract browser fixture; keep its validation identical
@@ -10,5 +11,5 @@ export const PanelProjectsInput = z.strictObject({
 export const PanelTasksInput = PanelProjectsInput.extend({
   projectId: z.string().uuid().describe("Project UUID returned by list_projects; do not invent IDs."),
   selection: z.enum(["all_actions", "actual_tasks"]).default("actual_tasks"),
-  view: z.enum(["recent", "attention", "active"]).optional(),
+  view: TaskNavigationView.optional(),
 });

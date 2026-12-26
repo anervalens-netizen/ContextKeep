@@ -1,3 +1,4 @@
+import { TaskNavigationView } from "@contextkeep/shared";
 import { workflowResults } from "./workflow-results.js";
 import { normalizeUtcIso } from "../lib/time.js";
 import { createTask } from "../services/create-task.js";
@@ -35,13 +36,13 @@ export function registerWorkflowTools(define: Define, deps: ServiceDeps, actorFo
     z.strictObject({projectId: scope.projectId, ...write, title: z.string().trim().min(1).max(400), objective: z.string().trim().min(1).max(8000), status: z.enum(["open", "in_progress", "blocked"]).default("open"), evidenceText: z.string().trim().min(1).max(64000).nullable().default(null)}), false, i => createTask(deps, i, actorFor(i)), workflowResults.create_task!);
   define(
     "list_tasks",
-    "List all_actions (legacy) or actual_tasks. Optional q matches literal title text for reuse candidates; projection=compact omits full text and nested progress. Filtered totals and provenance retained.",
+    "List all_actions or actual_tasks. q searches titles, exact first. compact omits text and nested progress. current includes unresolved runs. deferred and history separate postponed work and post-closure signals. attention keeps the legacy filter.",
     z.strictObject({
       projectId: scope.projectId,
       selection: z.enum(["all_actions", "actual_tasks"]).default("all_actions"),
       projection: z.enum(["full", "compact"]).default("full"),
       q: z.string().trim().min(1).max(200).optional(),
-      view: z.enum(["recent","attention","active"]).optional(),
+      view: TaskNavigationView.optional(),
       offset: z.number().int().min(0).default(0),
       limit: z.number().int().min(1).max(50).default(50),
     }),

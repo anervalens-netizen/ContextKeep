@@ -1,6 +1,7 @@
 import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { SearchTemporalDto, EvidenceDto, RecordDto, SearchMatch, SearchMode, SearchResultDto, SearchScope } from "@contextkeep/shared";
+import { readWithDatabaseGeneration } from "../db/cache-generation.js";
 import type { Db } from "../db/client.js";
 import { projects, recordEvidence, records, sourceExcerpts, sources } from "../db/schema.js";
 import { ownerSourceExcerpt } from "./source-offsets.js";
@@ -18,6 +19,7 @@ import { taskSearchStates } from "./task-search-state.js";
 
 const MIN_TOKEN_LENGTH = 2;
 const MAX_CANDIDATES = 200;
+const scoringLimit = (limit: number) => Math.min(MAX_CANDIDATES, Math.max(limit * 8, 40));
 
 /** Common RO/EN function words. Domain words remain searchable even alone. */
 const STOPWORDS = new Set([
@@ -377,7 +379,7 @@ export function retrieveRecordMatches(
   // cannot be returned; unsaturated lexical results already cover all hits.
   const temporalIntent = temporalRanking &&
     (current || (profile.historicalIntent && args.statuses.includes("superseded")));
-  const budget = Math.min(MAX_CANDIDATES, Math.max(args.limit * 8, 40));
+  const budget = scoringLimit(args.limit);
   const laneLimit = temporalIntent ? Math.floor(budget / 2) : budget;
   const overscanLimit = temporalIntent
     ? Math.min(MAX_CANDIDATES * 2, Math.max(budget * 2, 256))
@@ -431,12 +433,23 @@ export function retrieveRecordMatches(
       expansion(intent).map(quoteFtsToken).join(" OR "))
       .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(12).all();
   const procedureHits = procedures.filter(hit => ruleMatch(intent, hit.row));
+  // Reserve exact task titles before applying the shortlist limit. Short
+  // partial titles can otherwise outrank a verbose exact task by BM25.
+  // Keep the same scoped FTS predicates and the shared scoring cap.
+  const titleHits = temporalRanking && args.projectId && match === "terms" &&
+    lexical.length >= budget && (!args.type || args.type === "action")
+    ? ftsQuery(eq(records.type, "action"), "subject : " + buildFtsMatchExpr(profile, "phrase"))
+        .orderBy(sql`CASE WHEN lower(trim(${records.subject})) = lower(${args.q.trim()}) THEN 0 ELSE 1 END`,
+          sql`bm25(ck_records_fts)`, records.id).limit(8).all()
+        .filter(hit => fold(hit.row.subject.trim()) === fold(args.q.trim()) ||
+          isExactIdentifierMatch(hit.row, profile, fold(hit.row.subject)))
+    : [];
   const temporal = selectTemporal([...new Map(
     [...lexical, ...extra].map(candidate => [candidate.row.id, candidate]),
   ).values()]);
   let saturated = lexical.length >= budget || procedures.length === 12 ||
     (procedureHits.length > 0 && new Set([...lexical, ...procedureHits].map(c => c.row.id)).size > budget);
-  let candidates = [...new Map([...temporal, ...procedureHits, ...lexical].map((candidate) => [candidate.row.id, candidate])).values()]
+  let candidates = [...new Map([...titleHits, ...temporal, ...procedureHits, ...lexical].map((candidate) => [candidate.row.id, candidate])).values()]
     .sort((a, b) => temporalRanking ? Number(isExactIdentifierMatch(b.row, profile)) - Number(isExactIdentifierMatch(a.row, profile)) : 0)
     .slice(0, budget);
 
@@ -534,8 +547,13 @@ export function retrieveRecordMatches(
       };
       const currentOrder = current ? currentTier(a) - currentTier(b) : 0;
       const eventOrder = current ? compareInstants(b.temporal.rankTime ?? "", a.temporal.rankTime ?? "") : 0;
-      const subjectOrder = intent ? Number(fold(b.row.subject.trim()) === fold(args.q.trim())) -
-        Number(fold(a.row.subject.trim()) === fold(args.q.trim())) : 0;
+      const titleRank = (row: RecordRow) => {
+        if (intent) return Number(fold(row.subject.trim()) === fold(args.q.trim()));
+        if (!temporalRanking || !args.projectId || match !== "terms" || row.type !== "action") return 0;
+        if (fold(row.subject.trim()) === fold(args.q.trim())) return 2;
+        return profile.identifiers.length ? Number(isExactIdentifierMatch(row, profile, fold(row.subject))) : 0;
+      };
+      const subjectOrder = titleRank(b.row) - titleRank(a.row);
       return recordIdOrder || identifierOrder || historyOrder || currentOrder || subjectOrder || b.score - a.score ||
         b.matchedConceptCount - a.matchedConceptCount || eventOrder || a.bm25 - b.bm25 ||
         (current ? 0 : b.row.recordedAt.localeCompare(a.row.recordedAt)) || a.row.id.localeCompare(b.row.id);
@@ -567,7 +585,11 @@ type SearchInput = RecordFilters & {
   };
 
 export function search(deps: ServiceDeps, input: SearchInput): SearchResultDto {
-  if (!input.taskId && !input.sourceId) return searchSnapshot(deps, input);
+  if (!input.taskId && !input.sourceId) {
+    if (!input.projectId || !input.scope || input.scope === "canonical" || deps.sqlite.inTransaction)
+      return searchSnapshot(deps, input);
+    return readWithDatabaseGeneration(deps.db, () => searchSnapshot(deps, input));
+  }
   return deps.sqlite.transaction(() => {
     const projectId = input.projectId;
     if (!projectId)
@@ -577,6 +599,51 @@ export function search(deps: ServiceDeps, input: SearchInput): SearchResultDto {
       throw new ApiError(404, "source_not_found", "Source not found in the requested project.");
     return searchSnapshot(deps, input);
   })();
+}
+
+// Inspect a fixed tail of the project/status index only after a saturated,
+// unfiltered working search. No report body or old instruction is returned.
+// Link both endpoints in the same scope before considering a discovery hit.
+function progressPhrase(deps: ServiceDeps, projectId: string, q: string) {
+  const links = deps.sqlite.prepare(`
+    WITH tail AS MATERIALIZED (
+      SELECT id, value_json, recorded_at, revision
+      FROM records
+      WHERE project_id=? AND review_status='proposed' AND evidence_basis='agent_report'
+        AND rowid >= COALESCE((SELECT rowid FROM records WHERE project_id=?
+          AND review_status='proposed' ORDER BY rowid DESC LIMIT 1 OFFSET 1023), -1)
+        AND type='fact' AND subject='task-progress' AND volatile=0
+        AND effective_from IS NULL AND effective_to IS NULL AND source_event_at IS NULL
+      ORDER BY rowid DESC LIMIT 256
+    )
+    SELECT t.id AS taskId, p.id AS recordId, p.recorded_at AS recordedAt, p.revision,
+           json_extract(p.value_json,'$.nextAction') AS phrase
+    FROM tail p CROSS JOIN records t
+      ON t.id=CASE WHEN json_valid(p.value_json) THEN json_extract(p.value_json,'$.taskId') END
+    CROSS JOIN workflow_task_records link ON link.task_id=t.id AND link.record_id=p.id
+    WHERE t.project_id=? AND t.type='action' AND t.review_status='proposed'
+      AND t.evidence_basis='agent_report' AND t.volatile=0
+      AND t.effective_from IS NULL AND t.effective_to IS NULL AND t.source_event_at IS NULL
+      AND CASE WHEN json_valid(p.value_json) THEN
+          json_extract(p.value_json,'$.kind')='task_progress'
+          AND json_extract(p.value_json,'$.taskId')=t.id
+          AND json_type(p.value_json,'$.nextAction')='text'
+        ELSE 0 END
+    ORDER BY p.recorded_at DESC, p.id DESC
+  `).all(projectId, projectId, projectId) as Array<{
+    taskId: string; recordId: string; recordedAt: string; revision: number; phrase: string;
+  }>;
+  const words = (s: string) => " " + fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const needle = words(q);
+  const match = links.find(hit => words(hit.phrase).includes(needle));
+  if (!match) return;
+  const row = deps.db.select().from(records).where(and(eq(records.id, match.taskId),
+    eq(records.projectId, projectId), eq(records.type, "action"),
+    eq(records.reviewStatus, "proposed"), eq(records.evidenceBasis, "agent_report"))).get();
+  if (row) return {row, pointer: {
+    recordId: match.recordId, recordedAt: match.recordedAt, revision: match.revision,
+    field: "nextAction" as const, reviewStatus: "proposed" as const, evidenceBasis: "agent_report" as const,
+  }};
 }
 
 function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto {
@@ -629,6 +696,23 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
       ? workingMatches.map((match) => match.row)
       : listOnlyWorkingRecords(db, { projectId: input.projectId, ...recordFilters, limit });
 
+  const recovered = input.projectId && workingCompleteness.candidateLimitReached &&
+    match === "terms" && !profile.identifiers.length && !profile.historicalIntent &&
+    !profile.currentIntent && profile.tokens.length >= 2 && !recallIntent(q) &&
+    !(limit === 1 && workingMatches[0]?.phraseMatch) &&
+    !input.type && !input.taskId && !input.sourceId && !input.basis &&
+    !input.recordedFrom && !input.recordedTo && !input.includeHistorical &&
+    !workingMatches.some(hit => (hit.row.type === "action" && hit.phraseMatch) || fold(hit.row.subject.trim()) === fold(q))
+    ? progressPhrase(deps, input.projectId, q) : undefined;
+  if (recovered) {
+    const index = workingRows.findIndex(row => row.id === recovered.row.id);
+    if (index >= 0) workingRows.splice(index, 1);
+    // Give a direct first phrase match precedence over indirect discovery.
+    const position = workingMatches[0]?.phraseMatch && index !== 0 ? 1 : 0;
+    workingRows.splice(position, 0, recovered.row);
+    if (workingRows.length > limit) workingRows.pop();
+  }
+
   const projectRows = includeDiscovery ? projectRowsForQuery(db, q, limit, input.projectId ?? null) : [];
   const sourcesOut = includeDiscovery ? sourcesForQuery(db, q, 20, input.projectId ?? null) : [];
 
@@ -638,9 +722,16 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
   const workingEvidenceMap = q || input.hydrateEvidence === false
     ? new Map(workingMatches.map((item) => [item.row.id, item.evidence] as const))
     : loadEvidenceFor(db, workingRows.map((r) => r.id));
+  if (recovered && input.hydrateEvidence !== false && !workingEvidenceMap.has(recovered.row.id)) {
+    workingEvidenceMap.set(recovered.row.id, loadEvidenceFor(db, [recovered.row.id]).get(recovered.row.id) ?? []);
+  }
   const recordDtos = attachProjectNames(db, recordRows, evidenceMap);
   const workingRecordDtos = attachProjectNames(db, workingRows, workingEvidenceMap);
   const taskStates = taskSearchStates(deps, [...recordDtos, ...workingRecordDtos]);
+  if (recovered) {
+    const state = taskStates.get(recovered.row.id);
+    if (state) state.matchedProgress = recovered.pointer;
+  }
   const withTaskState = (record: RecordDto) => {
     const taskState = taskStates.get(record.id);
     const temporal = searchTemporal(record, nowIso);
@@ -650,9 +741,11 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
   return {
     ranking: {
       policy: "bounded-temporal-v1",
+      ...(q ? { lexicalScoringLimit: scoringLimit(limit) } : {}),
       intent: profile.currentIntent && profile.historicalIntent ? "mixed" : profile.historicalIntent ? "historical" : profile.currentIntent ? "current" : "unspecified",
       notes: [
-        "Exact record IDs lead. At most 400 lexical and 200 additional FTS temporal candidates are fetched per bucket before scoring at most 200. The additional shortlist runs only when the temporal lexical window fills; LIKE fallback uses lexical overscan only. Saturation means relevant matches can still be omitted.",
+        ...(recovered ? ["matchedProgress locates a reported next step in up to 256 reports. Use taskState for current state."] : []),
+        "Exact record IDs lead. Per bucket, up to 400 lexical, 8 title, 12 rule and 200 temporal FTS hits feed bounded scoring. candidateLimitReached signals possible unseen hits. Card budget.omittedRecords and omittedWorking count only rows dropped for size. Use list_tasks with projectId and q for a known title.",
         "Historical (including mixed) intent prioritizes matched superseded rows. For current-only queries, eligible dated operational claims precede unknown, invalid/future/expired/review-due, and then superseded claims after exact identifiers. Within a tier lexical score, event/validity time, BM25 and stable identity rank results. For current-only scoring, BM25 is a tie-break only, not a score bonus. Capture recency gives no current bonus.",
         "recordedAt gives capture/import time, sourceEventAt gives event time, effectiveFrom/effectiveTo delimit validity, and reviewedAt gives review time. Missing event time stays null. Temporal eligibility is ranking evidence. Invalid/future events cannot establish currentness. freshness.currentness retains review/conflict warnings. reviewStatus retains authority.",
         "Scope and includeHistorical remain authoritative. Proposed working observations require review. Saturated candidates may omit relevant rows. Narrow project, type or recorded-date filters to recover more.",

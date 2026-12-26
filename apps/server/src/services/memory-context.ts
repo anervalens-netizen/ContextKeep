@@ -1238,9 +1238,9 @@ export class ContextKeepMemoryService {
     const projectId = this.projectId(context, input.projectId, false);
     // Cards and their evidence fence are snapshots of the same read.
     if (input.representation === "cards") {
-      return this.deps.sqlite.transaction(() =>
+      return readWithDatabaseGeneration(this.deps.db, () =>
         this.searchContextSnapshot(projectId, input, redactForMcp, secrets),
-      )();
+      );
     }
     return this.searchContextSnapshot(projectId, input, redactForMcp, secrets);
   }
@@ -1290,9 +1290,9 @@ export class ContextKeepMemoryService {
           runtime.cache(projectId, JSON.stringify(version)), runtime.sanitize,
         );
         signal?.throwIfAborted();
-        return this.deps.sqlite.transaction(() =>
+        return readWithDatabaseGeneration(this.deps.db, () =>
           this.searchContextSnapshot(projectId, input, redact, secrets, plan),
-        )();
+        );
       });
     } catch {
       // Re-read the current local snapshot even when only the provider timed out.
@@ -1435,7 +1435,7 @@ export class ContextKeepMemoryService {
         ? (redactForMcp(response) as typeof response)
         : response;
     if (input.representation === "cards") {
-      return packSearchCards(delivered, input.maxResultBytes ?? 12_000);
+      return packSearchCards(delivered, input.maxResultBytes ?? 12_000, projectId ? input.q : undefined);
     }
     if (input.maxResultBytes !== undefined) {
       enforceSearchResultBytes(delivered, input.maxResultBytes);

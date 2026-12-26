@@ -50,6 +50,10 @@ function TaskStateDetails({ record }: { record: SearchRecordDto }): ReactNode {
         </> : <span>State provenance is unavailable.</span>}
       </p>
       <p>Task record status: {record.taskStatus?.replaceAll("_", " ") ?? "unknown"}.</p>
+      {state.matchedProgress && <p>
+        Matched a reported next step from {state.matchedProgress.recordedAt.slice(0, 10)}. It may have changed.{" "}
+        <a className="text-ck-teal underline" href={recordHref(state.matchedProgress.recordId)}>Inspect matched report</a>
+      </p>}
       {separateProgress ? <p className="flex flex-wrap items-center gap-1.5">
         <span>Latest progress: {separateProgress.status.replaceAll("_", " ")}.</span>
         <StatusBadge status={separateProgress.reviewStatus} />
