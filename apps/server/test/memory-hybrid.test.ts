@@ -584,7 +584,8 @@ it("keeps stem, prefix and concept matches outside review link hosts", async () 
   add({ ...report, text: host });
   add({ ...report, text: "https://bridgework.example.com/team" });
   add({ ...report, text: "https://bridge.example.com/team" });
-  const input = { q: "Which bridges currently require additional maintenance using Forge components and verification?",
+  add({ ...report, text: "https://reader@example.org/team" });
+  const input = { q: "Which bridges currently require additional maintenance using Forge components and org verification?",
     scope: "working", projectId, limit: 5 } as const;
   for (const result of [search(deps, input), (await plan(input))()]) {
     expect(result.workingRecords.map(r => r.id).sort()).toEqual(ids.sort());
@@ -600,6 +601,8 @@ it("does not mistake routine status words in a checkpoint for a topical match", 
     kind: "working_checkpoint", summary, nextAction: null, blockers: [], artifactRefs: [],
   }) });
   make("Current pending result");
+  add({ ...report, text: "https://current.example.com" });
+  add({ ...report, text: "https://pending.example.com" });
   const target = make("Bridge maintenance");
   const task = add({ ...common, type: "action", subject: "Bridge design" });
   const input = { q: "Sunt active schimbările făcute pe Forge pentru proiecte cu bridge design?",

@@ -227,9 +227,14 @@ export function hostOnlyReviewIds(profile: SearchProfile, rows: SearchableText[]
   for (const row of rows) {
     if (!reviewReport(row.subject)) continue;
     const hosts: string[] = [];
-    const rest = rowSearchText(row).replace(/https?:\/\/([\p{L}\p{N}.-]+)/giu, (_, host: string) => {
+    // Split authority from path/query first. Only the last @ in the
+    // authority separates optional user information from the host.
+    const rest = rowSearchText(row).replace(/https?:\/\/([^\s/?#]+)/giu, (original, authority: string) => {
+      const address = authority.slice(authority.lastIndexOf("@") + 1);
+      const host = /^(?:\[[^\]]+\]|[\p{L}\p{M}\p{N}._%-]+)/u.exec(address)?.[0];
+      if (!host) return original;
       hosts.push(host);
-      return " ";
+      return " " + address.slice(host.length);
     });
     if (!hosts.length) continue;
     const words = new Set(tokenizeSearch(rest));
@@ -248,10 +253,12 @@ export function hostOnlyReviewIds(profile: SearchProfile, rows: SearchableText[]
     scratch.transaction(() => {
       for (const [id, hosts, text] of ambiguous) add.run(id, hosts, text);
     })();
-    // Require a genuine host match and no prose match with identical token rules.
-    const terms = buildFtsMatchExpr(topic, "terms");
+    // Every lexical hit on the host counts, even a generic status expansion.
+    // Only the prose check needs to establish a substantive match.
+    const hostTerms = buildFtsMatchExpr(profile, "terms");
+    const proseTerms = buildFtsMatchExpr(topic, "terms");
     const matches = scratch.prepare("SELECT id FROM prose WHERE prose MATCH ?");
-    const query = "hosts : (" + terms + ") NOT body : (" + terms + ")";
+    const query = "hosts : (" + hostTerms + ") NOT body : (" + proseTerms + ")";
     for (const row of matches.all(query) as { id: string }[]) hidden.add(row.id);
     return hidden;
   } finally { scratch.close(); }
