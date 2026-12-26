@@ -119,6 +119,7 @@ export function registerSearchExportRoutes(app: FastifyInstance): void {
         sourceId: q.sourceId,
         recordedFrom: q.recordedFrom,
         recordedTo: q.recordedTo,
+        recordedThrough: q.recordedThrough,
         includeHistorical: q.includeHistorical,
         limit: q.limit,
       }),

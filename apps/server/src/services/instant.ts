@@ -32,6 +32,24 @@ export function compareInstants(a: string, b: string): number {
 
 const verifiedObservationInstant = z.iso.datetime({ offset: true });
 
+// Legacy capture timestamps may omit zero seconds. Keep observation
+// validation separate and never rewrite the persisted representation.
+export function validWriteTime(value: string) {
+  return verifiedObservationInstant.safeParse(
+    value.replace(/(T\d{2}:\d{2})(?=Z$|[+-]\d{2}:?\d{2}$)/, "$1:00"),
+  ).success;
+}
+
+/** SQLite date functions round fractional seconds. Compare UTC keys instead,
+ * including legacy numeric offsets. Invalid stored times cannot prove inclusion. */
+export function writtenThrough(recorded: unknown, created: unknown, updated: unknown, cutoff: unknown): number {
+  const within = (value: unknown) => typeof value === "string" &&
+    validWriteTime(value) && typeof cutoff === "string" &&
+    instantKey(value) <= cutoff;
+  return Number(within(recorded) && (created === recorded || within(created)) &&
+    (updated === created || updated === recorded || within(updated)));
+}
+
 type ObservationTimes = {
   sourceEventAt: string | null;
   effectiveFrom: string | null;

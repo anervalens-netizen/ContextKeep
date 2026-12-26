@@ -336,3 +336,36 @@ describe("ME-13 shared MCP scoped search filters", () => {
     expect(after).toEqual(before);
   });
 });
+
+it("applies an inclusive write instant before selection, across HTTP, MCP and cards", async () => {
+  const { app, projectId, otherProjectId, add } = await fixture();
+  const through = day + "T12:00:00.000123Z";
+  const later = day + "T12:00:00.000124Z";
+  const exact = add({ recordedAt: day + "T14:00:00.000123+02:00", type: "action", taskStatus: "done" });
+  const working = add({ reviewStatus: "proposed", evidenceBasis: "agent_report" });
+  for (const field of ["createdAt", "updatedAt", "recordedAt"]) {
+    add({ [field]: later });
+    add({ [field]: "malformed" });
+  }
+  add({ projectId: otherProjectId });
+  const future = add({ recordedAt: later });
+  const filter = { projectId, scope: "all", recordedThrough: through };
+  for (const representation of ["full", "cards"]) {
+    const result = (await mcp(app, { ...filter, representation })).structuredContent;
+    expect(ids(result.records)).toEqual([exact]);
+    expect(ids(result.workingRecords)).toEqual([working]);
+    expect(result.records[0].taskState).toBeUndefined();
+  }
+  expect((await mcp(app, { ...filter, q: future })).structuredContent.records).toEqual([]);
+  const http = SearchResultDto.parse((await app.get("/api/search?" +
+    new URLSearchParams({ q: "searchfilter", ...filter }))).json());
+  expect(http.records.map(r => r.id)).toEqual([exact]);
+  expect(http.workingRecords.map(r => r.id)).toEqual([working]);
+  expect(http.sources).toHaveLength(0);
+  expect(http.projects).toHaveLength(0);
+  for (const opts of [{ recordedThrough: day }, { recordedThrough: day + "T12:00" },
+    { recordedThrough: "2024-02-30T00:00Z" }, { recordedThrough: through, recordedFrom: "2024-03-01" }]) {
+    expect((await mcp(app, opts)).isError).toBe(true);
+    expect((await app.get("/api/search?" + new URLSearchParams({ q: "searchfilter", ...opts }))).statusCode).toBe(400);
+  }
+});

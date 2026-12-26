@@ -1,3 +1,4 @@
+import { writtenThrough } from "../services/instant.js";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -44,6 +45,11 @@ export function openDatabase(
     sqlite.pragma(`synchronous = ${synchronous}`);
     sqlite.pragma("foreign_keys = ON");
     sqlite.pragma("busy_timeout = 5000");
+    sqlite.function(
+      "ck_written_through",
+      { deterministic: true },
+      writtenThrough,
+    );
     const db = drizzle(sqlite, { schema });
     const close = sqlite.close.bind(sqlite);
     sqlite.close = () => {

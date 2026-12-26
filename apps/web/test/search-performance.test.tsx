@@ -531,6 +531,16 @@ function serveBounded(total = 80) {
 function lastSearchParams() { return new URLSearchParams(String(searchRequests().at(-1)![0]).split("?")[1]); }
 
 describe("record filters and bounded result windows", () => {
+  it("uses the precise UTC cutoff from a shared URL and isolates cached pages", async () => {
+    serveBounded();
+    const recordedThrough = "2024-02-29T13:50:45.123Z";
+    const { client } = await mount(["/search?q=release&projectId=beta&recordedThrough=" + recordedThrough]);
+    await waitFor(() => expect(lastSearchParams().get("recordedThrough")).toBe(recordedThrough));
+    expect((screen.getByLabelText("Written through (UTC)") as HTMLInputElement).value).toBe(recordedThrough.slice(0, -1));
+    expect(client.getQueryData(["search", "release", false, "beta", "canonical", "", "", "", 50])).toBeUndefined();
+    fireEvent.change(screen.getByLabelText("Written through (UTC)"), { target: { value: "2024-02-29T13:50" } });
+    await waitFor(() => expect(lastSearchParams().get("recordedThrough")).toBe("2024-02-29T13:50:00Z"));
+  });
   it("shares every filter and limit through URL, request, query key and exact durable identity", async () => {
     serveBounded();
     const identity = { query: "release", projectId: "beta", includeHistorical: true, scope: "all" as const, recordType: "decision", recordedFrom: "2026-09-01", recordedTo: "2026-09-30", limit: 100 };

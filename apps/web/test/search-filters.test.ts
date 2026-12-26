@@ -56,3 +56,14 @@ describe("shared URL validation", () => {
     expect(searchFilterError(filters)).toContain('["fact","decision"]');
   });
 });
+
+it("keeps precise UTC cutoffs distinct from date bounds and unfiltered cache keys", () => {
+  const ordinary = { query: "bridge", includeHistorical: false, projectId: null };
+  const filter = { ...ordinary, recordedThrough: "2024-11-18T19:24:26.000001Z" };
+  expect(searchFilterError(filter)).toBeNull();
+  expect(searchKey(filter)).not.toBe(searchKey(ordinary));
+  expect(searchCacheScope(filter)).not.toBe(searchCacheScope({ ...filter, recordedThrough: "2024-11-18T19:24:26Z" }));
+  expect(searchFilterError({ ...filter, recordedFrom: "2024-11-19" })).not.toBeNull();
+  for (const recordedThrough of ["", "2024-02-31T12:00Z", "2024-01-01T12:00", "not-a-date"])
+    expect(searchFilterError(validateSearchFilters({ recordedThrough }))).not.toBeNull();
+});

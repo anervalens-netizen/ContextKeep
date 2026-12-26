@@ -153,6 +153,8 @@ export const SearchTemporalDto = z.object({
   rankTime: z.string().nullable(),
   eligibility: z.enum(["dated", "unknown", "invalid", "future", "expired"]),
   currentAdjustment: z.number(),
+  /** A later comparable report was found in the scoped window. No delivery claim. */
+  newerReference: z.enum(["observation", "report"]).optional(),
 });
 export type SearchTemporalDto = z.infer<typeof SearchTemporalDto>;
 export const SearchRankingDto = z.object({
@@ -652,6 +654,8 @@ export type SearchScope = z.infer<typeof SearchScope>;
  * Type/date filters scope search to records (canonical and/or working).
  * Discovery project/source buckets are empty while any of these filters is active.
  */
+export const RecordedThrough = z.iso.datetime().max(64);
+
 export const SearchQuery = z.object({
   q: z.string().min(1).max(500),
   mode: SearchMode.default("discovery"),
@@ -664,11 +668,15 @@ export const SearchQuery = z.object({
   /** Inclusive UTC calendar days on recordedAt, not source/effective dates. */
   recordedFrom: z.iso.date().optional(),
   recordedTo: z.iso.date().optional(),
+  recordedThrough: RecordedThrough.optional(),
   includeHistorical: z.union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")]).default(false),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 }).refine(({ recordedFrom, recordedTo }) => !recordedFrom || !recordedTo || recordedFrom <= recordedTo, {
   message: "recordedFrom must be on or before recordedTo",
   path: ["recordedTo"],
+}).refine(({ recordedFrom, recordedThrough }) => !recordedFrom || !recordedThrough || recordedFrom <= recordedThrough.slice(0, 10), {
+  message: "recordedFrom must be on or before recordedThrough",
+  path: ["recordedThrough"],
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 

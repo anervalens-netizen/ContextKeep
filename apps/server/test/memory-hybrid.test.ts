@@ -408,3 +408,206 @@ describe("ME-39 bounded semantic retrieval", () => {
     expect(removed().records).toHaveLength(0);
   });
 });
+
+it("keeps backfills and subsequent edits out of both provider stages and the recent list", async () => {
+  const { add, plan, ai } = await fixture();
+  const valid = add({ text: "River public path" });
+  for (const field of ["createdAt", "updatedAt", "recordedAt"])
+    add({ [field]: "2024-06-05T12:00:00.000001Z", text: "Later restricted path" });
+  const results = (await plan({ q: "path", recordedThrough: when }))();
+  expect(results.records.map(r => r.id)).toEqual([valid]);
+  expect(ai.decide).toHaveBeenCalledOnce();
+  expect(JSON.stringify(vi.mocked(ai.embed).mock.calls)).not.toContain("restricted");
+  expect(JSON.stringify(vi.mocked(ai.decide).mock.calls)).not.toContain("restricted");
+});
+
+it("recovers a specific task from repetitive review evidence locally and after provider ordering", async () => {
+  const { deps, projectId, foreign, add, plan } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const label = "Synthetic PR review evidence: complete";
+  for (let n = 0; n < 110; n++) add({ ...report, subject: label,
+    text: "River project current transport route published on hosting service " + n,
+    sourceEventAt: when, volatile: 1 });
+  const task = add({ ...report, type: "action", subject: "Suspension bridge",
+    text: "River transport repairs at the bridge" });
+  add({ ...report, subject: "Bridge", text: "River bridge transport repairs", projectId: foreign });
+  const options = { projectId, q: "Which river transport project has bridge repairs published on the hosting service?",
+    scope: "working", limit: 5 } as const;
+  for (const result of [search(deps, options), (await plan(options))()]) {
+    expect(result.workingRecords.map(r => r.id)).toContain(task);
+    expect(result.workingRecords.every(r => r.projectId === projectId)).toBe(true);
+    expect(result.workingRecords).toHaveLength(5);
+    expect(result.completeness.workingRecords).toMatchObject({ candidateLimitReached: true, mayHaveMore: true });
+  }
+  const exact = search(deps, { ...options, q: label, match: "phrase" });
+  expect(exact.workingRecords.every(r => r.subject === label)).toBe(true);
+});
+
+it("checks a numbered release within one project and keeps older blockers discoverable", async () => {
+  const { deps, projectId, foreign, add } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const start = "2024-06-05T13:00:00Z";
+  const waiting = add({ ...report, subject: "PR #73 pending review", text: "Harbor release blocked" });
+  for (let n = 0; n < 90; n++) add({ ...report, subject: "Harbor service release " + n,
+    text: "Current harbor release status PR #730", sourceEventAt: when, volatile: 1 });
+  const deployed = add({ ...report, text: "PR #73 deployed", recordedAt: start });
+  add({ ...report, text: "PR #73 current harbor release", projectId: foreign });
+  add({ ...report, text: "PR #73 not yet effective", recordedAt: "2024-06-06T00:00Z",
+    effectiveFrom: "2100-01-01T00:00:00Z" });
+  const options = { q: "Current harbor release status for PR #73", projectId, scope: "working", limit: 5 } as const;
+  const list = (patch = {}) => search(deps, { ...options, ...patch }).workingRecords.map(r => r.id);
+  expect(list()[0]).toBe(deployed);
+  expect(list()).not.toContain(waiting);
+  expect(list({ recordedThrough: when })[0]).toBe(waiting);
+  expect(list({ q: "PR #73 pending review", match: "phrase" })).toEqual([waiting]);
+  const reversed = add({ ...report, text: "PR #73 rolled back", recordedAt: "2024-06-07T10:00Z" });
+  expect(list()[0]).toBe(reversed);
+  const earlier = search(deps, { ...options, limit: 150 }).workingRecords.find(r => r.id === waiting);
+  expect(earlier?.temporal?.newerReference).toBe("report");
+});
+
+it("compares observed release times across late imports without using capture time as an event", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report", subject: "PR #98" } as const;
+  const newer = add({ ...common, text: "Deployment reversed", sourceEventAt: "2024-05-04T10:00:00Z" });
+  add({ ...common, text: "Current release deployed", recordedAt: "2024-09-10T00:00:00Z", sourceEventAt: "2024-05-04T09:00:00Z" });
+  const r = search(deps, { q: "Current release for PR #98", projectId, scope: "working", limit: 2 });
+  expect(r.workingRecords[0]?.id).toBe(newer);
+  expect(r.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
+  expect(r.workingRecords[1]?.temporal?.newerReference).toBe("observation");
+  expect(r.workingRecords).toHaveLength(2);
+});
+
+it("keeps English and Romanian review lookups separate from release checks", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const forms = [
+    "reviews", "recenzie", "recenzii", "revizuire", "revizuiri", "recenzia", "recenziile",
+    "revizuirea", "revizuirile", "reviewul", "reviewurile", "recenziei", "recenziilor",
+    "revizuirii", "revizuirilor", "reviewului", "reviewuri", "reviewurilor",
+  ];
+  const previous = add({ ...common, subject: "PR #87 pending", text: "release " + forms.join(" ") });
+  add({ ...common, subject: "PR #87", text: "released", recordedAt: "2024-06-07T10:00:00Z" });
+  for (const word of forms) {
+    const result = search(deps, { q: "release " + word + " PR #87", projectId, scope: "working" });
+    expect(result.workingRecords[0]?.id, word).toBe(previous);
+    expect(result.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
+  }
+});
+
+it("counts a single dated review only once across lexical and temporal selection", async () => {
+  const { deps, projectId, add, sqlite } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  add({ ...common, subject: "Synthetic PR review report", text: "current river bridge", sourceEventAt: when, volatile: 1 });
+  for (let i = 0; i < 80; i++)
+    add({ ...common, subject: "Travel log " + i, text: "river" });
+  const sql = vi.spyOn(sqlite, "prepare");
+  try {
+    const result = search(deps, { projectId, scope: "working", q: "current river bridge", limit: 3 });
+    expect(result.completeness.workingRecords.candidateLimitReached).toBe(true);
+    // The short query has one report, so only the lexical query is required.
+    // The exact title check has its own ordering and does not count as a focused lookup.
+    const extra = sql.mock.calls.filter(([text]) => text.includes("ck_records_fts MATCH") &&
+      /order by bm25\(ck_records_fts\)/i.test(text));
+    expect(extra).toHaveLength(0);
+  } finally { sql.mockRestore(); }
+});
+
+it("checks Romanian PR references across inflected queries and release reports", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const waiting = add({ ...common, subject: "PR #73 în așteptare", text: "Status producție statusul producției lansarea livrarea" });
+  const delivered = add({ ...common, subject: "Livrarea PR-ului #73", text: "Instalare verificată",
+    recordedAt: "2024-06-07T10:00:00Z" });
+  for (const q of [
+    "PR-ul #73 este în producție?", "Status PR-ului #73", "Status PR #73",
+    "Care este statusul PR-ului #73?", "Starea producției PR #73",
+    "Lansarea PR #73", "Livrarea PR #73", "Confirmare producției PR #73",
+  ]) {
+    const rows = search(deps, { q, projectId, scope: "working" }).workingRecords;
+    expect(rows[0]?.id, q).toBe(delivered);
+    expect(rows.find(r => r.id === waiting)?.temporal?.newerReference).toBe("report");
+  }
+  const mixed = search(deps, { q: "Status PR-ul #73 și PR #74", projectId, scope: "working" });
+  expect(mixed.workingRecords.some(r => r.temporal?.newerReference)).toBe(false);
+});
+
+it("keeps blocker questions on the normal search path", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const forms = ["blocată", "blocate", "blocați", "blocajul", "blocajele", "blocked", "blocat"];
+  const earlier = add({ ...common, subject: "PR #83 pending", text: "producție " + forms.join(" ") });
+  add({ ...common, subject: "PR #83", text: "delivered", recordedAt: "2024-06-07T10:00:00Z" });
+  for (const word of forms) {
+    const q = "Livrarea PR-ului #83 este " + word + " în producție?";
+    const rows = search(deps, { q, projectId, scope: "working" }).workingRecords;
+    expect(rows[0]?.id, word).toBe(earlier);
+    expect(rows[0]?.temporal?.newerReference).toBeUndefined();
+  }
+});
+
+it.each(["local", "assisted"])("keeps all dated review evidence ahead of undated tasks in current %s searches", async mode => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const reports = ["east", "west"].map(part => add({ ...common, subject: "Synthetic PR review report",
+    text: "River bridge " + part, sourceEventAt: when, volatile: 1 }));
+  add({ ...common, type: "action", subject: "Bridge", text: "River bridge construction" });
+  const input = { q: "current river bridge", scope: "working", projectId, limit: 2 } as const;
+  const result = mode === "local" ? search(deps, input) : (await plan(input))();
+  expect(result.workingRecords.map(r => r.id).sort()).toEqual(reports.sort());
+});
+
+it("distinguishes incidental link hosts from substantive words in long review-heavy searches", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const report = { ...common, subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1 };
+  const host = "https://forge.example.com/team/";
+  for (let n = 0; n < 20; n++) add({ ...report, text: host + n });
+  const relevant = add({ ...report, text: "Bridge designs " + host });
+  const task = add({ ...common, type: "action", subject: "River bridge designs" });
+  const input = { q: "Which river bridge designs are currently using Forge components?",
+    scope: "working", projectId, limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id)).toEqual([relevant, task]);
+  }
+  expect(search(deps, { ...input, q: "current Forge review evidence" }).workingRecords).toHaveLength(5);
+  expect(search(deps, { ...input, q: "Forge" }).workingRecords).toHaveLength(5);
+});
+
+it("keeps stem, prefix and concept matches outside review link hosts", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const report = { reviewStatus: "proposed", evidenceBasis: "agent_report",
+    subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1 } as const;
+  const host = "https://forge.example.com/team";
+  const ids = ["Bridge design", "Bridgework", "Verificare"].map(word =>
+    add({ ...report, text: word + " " + host }));
+  add({ ...report, text: host });
+  add({ ...report, text: "https://bridgework.example.com/team" });
+  add({ ...report, text: "https://bridge.example.com/team" });
+  add({ ...report, text: "https://reader@example.org/team" });
+  const input = { q: "Which bridges currently require additional maintenance using Forge components and org verification?",
+    scope: "working", projectId, limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id).sort()).toEqual(ids.sort());
+  }
+});
+
+it("does not mistake routine status words in a checkpoint for a topical match", async () => {
+  const { deps, projectId, add, plan } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const report = { ...common, subject: "Synthetic PR review evidence", sourceEventAt: when, volatile: 1,
+    text: "Result https://forge.example.com/team" };
+  const make = (summary: string) => add({ ...report, valueJson: JSON.stringify({
+    kind: "working_checkpoint", summary, nextAction: null, blockers: [], artifactRefs: [],
+  }) });
+  make("Current pending result");
+  add({ ...report, text: "https://current.example.com" });
+  add({ ...report, text: "https://pending.example.com" });
+  const target = make("Bridge maintenance");
+  const task = add({ ...common, type: "action", subject: "Bridge design" });
+  const input = { q: "Sunt active schimbările făcute pe Forge pentru proiecte cu bridge design?",
+    projectId, scope: "working", limit: 5 } as const;
+  for (const result of [search(deps, input), (await plan(input))()]) {
+    expect(result.workingRecords.map(r => r.id)).toEqual([target, task]);
+  }
+});

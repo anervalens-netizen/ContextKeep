@@ -135,6 +135,11 @@ export function RecordCard({
                 {record.isOverdue ? "Review overdue" : "Volatile · review due"}
               </span>
             ) : null}
+            {record.temporal?.newerReference ? (
+              <span className="text-xs font-semibold text-ck-amber">
+                A newer {record.temporal.newerReference} for this PR was found. Verify the current state.
+              </span>
+            ) : null}
             {freshnessLabel ? (
               <span
                 className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
