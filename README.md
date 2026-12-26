@@ -46,6 +46,8 @@ endpoints, data and deployment evidence remain private.
 
 ## Memory and retrieval improvement programme
 
+MCP 2.29 adds [precise write cutoffs, focused retrieval and release-report checks](docs/mcp/recall.md#scoped-search-quality).
+
 MCP 2.28 adds [scoped task lookup, separate attention views and HTTP throttling guidance](docs/mcp/recall.md#task-lookup-and-attention).
 
 MCP 2.27 adds [personal preferences, local rule suggestions, comparison before capture and progressive tool discovery](docs/mcp/recall.md).

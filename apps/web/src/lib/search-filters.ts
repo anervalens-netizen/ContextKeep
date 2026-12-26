@@ -1,3 +1,5 @@
+import { RecordedThrough } from "@contextkeep/shared";
+
 export const recordTypes = ["fact", "decision", "action", "constraint", "question"] as const;
 
 // Preserve invalid URL values so the UI can explain them instead of widening
@@ -15,6 +17,7 @@ export type SearchFilters = {
   recordType?: string;
   recordedFrom?: string;
   recordedTo?: string;
+  recordedThrough?: string;
   limit?: string | number;
 };
 
@@ -28,6 +31,7 @@ export function validateSearchFilters(search: Record<string, unknown>): SearchFi
     recordType: urlValue(search.recordType),
     recordedFrom: urlValue(search.recordedFrom),
     recordedTo: urlValue(search.recordedTo),
+    recordedThrough: urlValue(search.recordedThrough),
     limit: rawLimit && /^\d+$/.test(rawLimit) ? Number(rawLimit) : rawLimit,
   };
 }
@@ -45,6 +49,10 @@ export function searchFilterError(search: ReturnType<typeof validateSearchFilter
     if (value !== undefined && !isRecordedDate(value)) return `${label}: “${value}” is not a valid UTC recorded date (YYYY-MM-DD).`;
   }
   if (search.recordedFrom && search.recordedTo && search.recordedFrom > search.recordedTo) return `Recorded from (${search.recordedFrom}) must be on or before Recorded to (${search.recordedTo}), in UTC.`;
+  if (search.recordedThrough !== undefined) {
+    if (!RecordedThrough.safeParse(search.recordedThrough).success) return "Invalid UTC cutoff. Use an ISO timestamp ending in Z.";
+    if (search.recordedFrom && search.recordedFrom > search.recordedThrough.slice(0, 10)) return "Recorded from must be on or before the UTC cutoff.";
+  }
   const limit = search.limit ?? 50;
   if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 200) return `Invalid result limit: “${limit}”. Use an integer from 1 to 200.`;
   return null;
@@ -58,15 +66,17 @@ export type SearchIdentity = {
   recordType?: string;
   recordedFrom?: string;
   recordedTo?: string;
+  recordedThrough?: string;
   limit?: number;
 };
 
 export const isDefaultSearchWindow = (input: SearchIdentity): boolean =>
-  !input.recordType && !input.recordedFrom && !input.recordedTo && (input.limit ?? 50) === 50;
+  !input.recordType && !input.recordedFrom && !input.recordedTo && !input.recordedThrough && (input.limit ?? 50) === 50;
 
 export const searchIdentityParts = (input: SearchIdentity) => [
   input.query, input.includeHistorical, input.projectId, input.scope ?? "canonical",
   input.recordType || null, input.recordedFrom || null, input.recordedTo || null, input.limit ?? 50,
+  ...(input.recordedThrough ? [input.recordedThrough] : []),
 ];
 
 export function searchCacheScope(input: SearchIdentity): string {

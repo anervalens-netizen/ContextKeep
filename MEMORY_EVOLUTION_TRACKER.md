@@ -5,6 +5,16 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## MCP 2.29 scoped retrieval
+
+[Scoped search quality](docs/mcp/recall.md#scoped-search-quality) extends
+ME-07 with bounded term selection, review diversity, precise write cutoffs
+and per-reference recency hints. ME-08, ME-13 and ME-39 retain separate
+time, scope and disclosure constraints. Synthetic checks cover write order,
+cross-project isolation, late imports and release reversals. V-07 remains
+in progress pending broader representative recall. Private evaluations and
+installed evidence stay outside this repository. Schema 19 is unchanged.
+
 ## MCP 2.28 task retrieval and operational views
 
 [Task lookup and attention](docs/mcp/recall.md#task-lookup-and-attention)

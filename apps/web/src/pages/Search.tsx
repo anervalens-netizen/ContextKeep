@@ -36,6 +36,7 @@ export default function Search(): ReactNode {
   const recordType = routeSearch.recordType ?? "";
   const recordedFrom = routeSearch.recordedFrom ?? "";
   const recordedTo = routeSearch.recordedTo ?? "";
+  const recordedThrough = routeSearch.recordedThrough ?? "";
   const filterError = searchFilterError(routeSearch);
   const limit = typeof routeSearch.limit === "number" ? routeSearch.limit : 50;
   const ownCommit = useRef<string | null>(null);
@@ -107,7 +108,7 @@ export default function Search(): ReactNode {
   const draftPending = q.trim() !== debouncedQ;
   const searchReady = debouncedQ.length >= 2 && !filterError && !draftPending;
   const searchQuery = useQuery<SearchRead>({
-    queryKey: ["search", debouncedQ, includeHistorical, projectId, scope, recordType, recordedFrom, recordedTo, routeSearch.limit ?? 50],
+    queryKey: ["search", debouncedQ, includeHistorical, projectId, scope, recordType, recordedFrom, recordedTo, routeSearch.limit ?? 50, ...(recordedThrough ? [recordedThrough] : [])],
     queryFn: async ({ signal }) => {
       if (filterError) throw new Error(filterError);
       const params = new URLSearchParams({ q: debouncedQ, mode: "discovery", includeHistorical: String(includeHistorical), scope, limit: String(limit) });
@@ -115,7 +116,8 @@ export default function Search(): ReactNode {
       if (recordType) params.set("recordType", recordType);
       if (recordedFrom) params.set("recordedFrom", recordedFrom);
       if (recordedTo) params.set("recordedTo", recordedTo);
-      const identity = { query: debouncedQ, includeHistorical, projectId: projectId || null, scope, recordType, recordedFrom, recordedTo, limit };
+      if (recordedThrough) params.set("recordedThrough", recordedThrough);
+      const identity = { query: debouncedQ, includeHistorical, projectId: projectId || null, scope, recordType, recordedFrom, recordedTo, recordedThrough, limit };
       const cacheScope = searchCacheScope(identity);
       const key = searchKey(identity);
       try {
@@ -231,12 +233,20 @@ export default function Search(): ReactNode {
           Recorded to (UTC)
           <input type="date" value={isRecordedDate(recordedTo) ? recordedTo : ""} aria-describedby="recorded-date-help" onChange={(e) => navigateSearch((previous) => ({ ...previous, recordedTo: e.target.value || undefined, limit: undefined }))} className="rounded-lg border border-ck-line bg-ck-surface px-2 py-1" />
         </label>
+        <label className="flex items-center gap-1.5 text-ck-muted">
+          Written through (UTC)
+          <input type="datetime-local" step="0.001" value={recordedThrough.endsWith("Z") ? recordedThrough.slice(0, -1) : ""} aria-describedby="recorded-date-help" onChange={(e) => {
+            const value = e.currentTarget.value;
+            const utc = value ? value + (value.length === 16 ? ":00Z" : "Z") : undefined;
+            navigateSearch((previous) => ({ ...previous, recordedThrough: utc, limit: undefined }));
+          }} className="rounded-lg border border-ck-line bg-ck-surface px-2 py-1" />
+        </label>
         {result ? <span className="ml-auto text-ck-muted">{result.tookMs} ms</span> : null}
       </div>
-      <p id="recorded-date-help" className="mt-2 text-xs text-ck-muted">Inclusive UTC dates when records were recorded, not their effective dates. Type/date filters search records only.</p>
+      <p id="recorded-date-help" className="mt-2 text-xs text-ck-muted">Inclusive UTC dates when records were recorded, not their effective dates. Type/date filters search records only. The optional time cutoff excludes later edits, backfills and live task state.</p>
       {filterError ? <div role="alert" className="mt-2 text-xs text-ck-red">
         <p>{filterError}</p>
-        <button type="button" className="mt-1 underline" onClick={() => navigateSearch((previous) => ({ ...previous, scope: undefined, recordType: undefined, recordedFrom: undefined, recordedTo: undefined, limit: undefined }))}>Reset invalid filters</button>
+        <button type="button" className="mt-1 underline" onClick={() => navigateSearch((previous) => ({ ...previous, scope: undefined, recordType: undefined, recordedFrom: undefined, recordedTo: undefined, recordedThrough: undefined, limit: undefined }))}>Reset invalid filters</button>
       </div> : null}
 
       {projectsQuery.data?.provenance.source === "cache" ? <p className="mt-2 text-xs text-ck-amber">Cached project list. {describeCacheAge(projectsQuery.data.provenance.fetchedAt)}</p> : null}
@@ -265,7 +275,7 @@ export default function Search(): ReactNode {
           )}
           {moreRecords && limit < 200 ? <button type="button" disabled={searchQuery.isFetching || q.trim() !== debouncedQ} className="rounded-lg border border-ck-line px-3 py-2 text-sm disabled:opacity-50" onClick={() => navigateSearch((previous) => ({ ...previous, limit: Math.min(limit + 50, 200) }))}>Show more results</button> : null}
           {moreRecords && limit >= 200 ? <p role="status" className="text-xs text-ck-amber">Showing up to 200 per record group; refine search to find other matches.</p> : null}
-          {result.completeness && !recordType && !recordedFrom && !recordedTo ? <p className="text-xs text-ck-muted">Discovery projects: up to {result.completeness.projects.limit}; sources: up to {result.completeness.sources.limit}. {result.completeness.projects.mayHaveMore || result.completeness.sources.mayHaveMore ? "More discovery matches may exist; refine search." : ""} These are bounded search windows, not exhaustive pagination.</p> : null}
+          {result.completeness && !recordType && !recordedFrom && !recordedTo && !recordedThrough ? <p className="text-xs text-ck-muted">Discovery projects: up to {result.completeness.projects.limit}; sources: up to {result.completeness.sources.limit}. {result.completeness.projects.mayHaveMore || result.completeness.sources.mayHaveMore ? "More discovery matches may exist; refine search." : ""} These are bounded search windows, not exhaustive pagination.</p> : null}
           {result.projects.length > 0 ? (
             <section>
               <h2 className="text-xs font-semibold uppercase tracking-wide text-ck-muted">

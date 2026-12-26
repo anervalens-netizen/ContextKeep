@@ -6,6 +6,7 @@ import type { MemoryAI } from "./memory-openai.js";
 import { loadEvidenceFor } from "./mappers.js";
 import { foldMemoryText } from "./memory-freshness.js";
 import { safeText } from "./redaction.js";
+import { conversational, diversify, reviewReport } from "./search-selection.js";
 import { buildSearchProfile, search } from "./search.js";
 
 /** The caller owns a bounded cache per project and embedding model. Never cache queries. */
@@ -376,7 +377,12 @@ export async function hybridPlan(
           );
         }
         const page = result.completeness[section];
-        result[section] = rows.slice(0, page.limit);
+        const ordered = section === "workingRecords" && conversational(profile)
+          ? diversify(rows,
+              row => isExact(row) || row.taskState?.matchedProgress ? undefined : String(temporalTier(row, profile.currentIntent) >= 2),
+              row => reviewReport(row.subject))
+          : rows;
+        result[section] = ordered.slice(0, page.limit);
         page.returned = result[section].length;
         page.candidateLimitReached ||= saturated.has(section);
         page.mayHaveMore ||=

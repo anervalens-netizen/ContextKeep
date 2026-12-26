@@ -1230,6 +1230,7 @@ export class ContextKeepMemoryService {
       sourceId?: string;
       recordedFrom?: string;
       recordedTo?: string;
+      recordedThrough?: string;
       limit?: number;
     },
     redactForMcp?: (value: unknown) => unknown,
@@ -1262,6 +1263,7 @@ export class ContextKeepMemoryService {
       sourceId: input.sourceId,
       recordedFrom: input.recordedFrom,
       recordedTo: input.recordedTo,
+      recordedThrough: input.recordedThrough,
       includeHistorical: input.includeHistorical === true,
       limit,
     };

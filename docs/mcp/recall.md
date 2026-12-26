@@ -1,6 +1,6 @@
 # Personal preferences and contextual recall
 
-MCP 2.28 keeps database schema 19. Inspect `get_capabilities` after refreshing
+MCP 2.29 keeps database schema 19. Inspect `get_capabilities` after refreshing
 a connection. Search, preview and resume confer no additional permissions.
 
 ## Task lookup and attention
@@ -119,3 +119,30 @@ example `list_records`. The client calls that original tool directly with
 its normal validation, annotations and permissions. Clients that restrict
 calls to advertised names should keep the full catalogue. The header only
 changes discovery. It grants no access and provides no generic execution tool.
+
+## Scoped search quality
+
+MCP 2.29 and HTTP search accept an optional `recordedThrough` UTC ISO timestamp
+ending in Z, for example `2025-03-19T13:12:07.250Z`. The instant is inclusive.
+It intersects `recordedFrom` and `recordedTo`, which still denote whole UTC days.
+For retrospective retrieval, provide the actual time of the question.
+Records written, imported or last updated later are excluded before selection
+and before any provider call. The time filter also omits live task state and
+project/source discovery. It cannot reconstruct earlier revisions. Event dates,
+validity windows and review metadata retain their separate meanings.
+The web search control uses UTC and a distinct offline cache entry.
+
+In project working searches, longer term queries can reserve up to four
+scoring slots for distinctive terms in the scoped lexical sample. Repeated
+automated review reports fill spare places after diverse results. Explicit
+review, phrase and identifier lookups remain available. No history is deleted.
+
+For a current release question naming a single PR (for example
+`Is PR #17 in production?`), the working bucket checks up to sixteen
+additional scoped FTS hits within the same scoring cap. Direct reports can
+precede generic dated matches for unrelated releases. An older result with
+`temporal.newerReference` has a later comparable observation or report in
+the bounded set. Observations use event or effective time. Undated reports
+compare recording times only. Equally timed or incomparable evidence may
+conflict. A missing warning does not prove freshness. Verify the exact
+project, artifact, effective state and delivery evidence before acting.
