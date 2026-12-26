@@ -2,7 +2,11 @@ import type { SearchProfile, RetrievedRecordMatch } from "./search.js";
 import { compareInstants, validWriteTime } from "./instant.js";
 import { foldMemoryText as fold, reviewOverdue } from "./memory-freshness.js";
 
-const reviewIntent = /\b(?:review(?:s|ul|urile)?|recenzi(?:e|a|i|ile)|revizuir(?:e|ea|i|ile))\b/;
+// Fold accents before matching. Include the definite and genitive forms
+// used in Romanian questions about a specific review, status or blocker.
+const reviewIntent = /\b(?:review(?:s|ul|ului|uri|urile|urilor)?|recenzi(?:e|a|ei|i|ile|ilor)|revizuir(?:e|ea|i|ii|ile|ilor))\b/;
+const releaseIntent = /\b(?:production|prod|producti(?:e|a|ei)|lansar(?:e|ea|ii)|livrar(?:e|ea|ii)|release|deploy(?:ed|ment)?|livrat[aei]?|instalat[aei]?|ruleaza|running|live|current|acum|status(?:ul|ului)?)\b/;
+const blockerIntent = /\b(?:blocked|blocking|blockers?|blocat[aei]?|blocaj(?:ul|ului|e|ele|elor)?|blocheaza)\b/;
 
 // Keep exact, historical and intentional review lookups on their normal path.
 export function conversational(profile: SearchProfile) {
@@ -68,8 +72,8 @@ function singleReference(text: string) {
 
 export function releaseReference(query: string) {
   const q = fold(query);
-  if (!/\b(?:production|prod|productie|lansare|release|deploy(?:ed|ment)?|livrat|instalat|ruleaza|running|live|current|acum|status)\b/.test(q) ||
-      reviewIntent.test(q) || /\b(?:blocked|blocat|blocaj|before|why|istoric)\b/.test(q)) return;
+  if (!releaseIntent.test(q) || reviewIntent.test(q) || blockerIntent.test(q) ||
+      /\b(?:before|why|istoric|inainte|de ce)\b/.test(q)) return;
   return singleReference(q);
 }
 

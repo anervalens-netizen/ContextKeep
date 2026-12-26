@@ -481,9 +481,14 @@ it("compares observed release times across late imports without using capture ti
 it("keeps English and Romanian review lookups separate from release checks", async () => {
   const { deps, projectId, add } = await fixture();
   const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
-  const previous = add({ ...common, subject: "PR #87 pending", text: "release reviews recenzie recenzii revizuire revizuiri recenzia recenziile revizuirea revizuirile reviewul reviewurile" });
+  const forms = [
+    "reviews", "recenzie", "recenzii", "revizuire", "revizuiri", "recenzia", "recenziile",
+    "revizuirea", "revizuirile", "reviewul", "reviewurile", "recenziei", "recenziilor",
+    "revizuirii", "revizuirilor", "reviewului", "reviewuri", "reviewurilor",
+  ];
+  const previous = add({ ...common, subject: "PR #87 pending", text: "release " + forms.join(" ") });
   add({ ...common, subject: "PR #87", text: "released", recordedAt: "2024-06-07T10:00:00Z" });
-  for (const word of ["reviews", "recenzie", "recenzii", "revizuire", "revizuiri", "recenzia", "recenziile", "revizuirea", "revizuirile", "reviewul", "reviewurile"]) {
+  for (const word of forms) {
     const result = search(deps, { q: "release " + word + " PR #87", projectId, scope: "working" });
     expect(result.workingRecords[0]?.id, word).toBe(previous);
     expect(result.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
@@ -511,14 +516,32 @@ it("counts a single dated review only once across lexical and temporal selection
 it("checks Romanian PR references across inflected queries and release reports", async () => {
   const { deps, projectId, add } = await fixture();
   const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
-  const waiting = add({ ...common, subject: "PR #73 în așteptare", text: "Status producție" });
+  const waiting = add({ ...common, subject: "PR #73 în așteptare", text: "Status producție statusul producției lansarea livrarea" });
   const delivered = add({ ...common, subject: "Livrarea PR-ului #73", text: "Instalare verificată",
     recordedAt: "2024-06-07T10:00:00Z" });
-  for (const q of ["PR-ul #73 este în producție?", "Status PR-ului #73", "Status PR #73"]) {
+  for (const q of [
+    "PR-ul #73 este în producție?", "Status PR-ului #73", "Status PR #73",
+    "Care este statusul PR-ului #73?", "Starea producției PR #73",
+    "Lansarea PR #73", "Livrarea PR #73", "Confirmare producției PR #73",
+  ]) {
     const rows = search(deps, { q, projectId, scope: "working" }).workingRecords;
     expect(rows[0]?.id, q).toBe(delivered);
     expect(rows.find(r => r.id === waiting)?.temporal?.newerReference).toBe("report");
   }
   const mixed = search(deps, { q: "Status PR-ul #73 și PR #74", projectId, scope: "working" });
   expect(mixed.workingRecords.some(r => r.temporal?.newerReference)).toBe(false);
+});
+
+it("keeps blocker questions on the normal search path", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const forms = ["blocată", "blocate", "blocați", "blocajul", "blocajele", "blocked", "blocat"];
+  const earlier = add({ ...common, subject: "PR #83 pending", text: "producție " + forms.join(" ") });
+  add({ ...common, subject: "PR #83", text: "delivered", recordedAt: "2024-06-07T10:00:00Z" });
+  for (const word of forms) {
+    const q = "Livrarea PR-ului #83 este " + word + " în producție?";
+    const rows = search(deps, { q, projectId, scope: "working" }).workingRecords;
+    expect(rows[0]?.id, word).toBe(earlier);
+    expect(rows[0]?.temporal?.newerReference).toBeUndefined();
+  }
 });
