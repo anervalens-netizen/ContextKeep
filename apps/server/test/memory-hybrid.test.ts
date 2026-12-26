@@ -582,6 +582,8 @@ it("keeps stem, prefix and concept matches outside review link hosts", async () 
   const ids = ["Bridge design", "Bridgework", "Verificare"].map(word =>
     add({ ...report, text: word + " " + host }));
   add({ ...report, text: host });
+  add({ ...report, text: "https://bridgework.example.com/team" });
+  add({ ...report, text: "https://bridge.example.com/team" });
   const input = { q: "Which bridges currently require additional maintenance using Forge components and verification?",
     scope: "working", projectId, limit: 5 } as const;
   for (const result of [search(deps, input), (await plan(input))()]) {

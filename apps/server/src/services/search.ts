@@ -222,36 +222,37 @@ export function hostOnlyReviewIds(profile: SearchProfile, rows: SearchableText[]
   // Keep the user's literal time terms and all substantive concept aliases.
   const topic = { ...profile, tokens: profile.tokens.filter(t => t !== "pe"),
     concepts: profile.concepts.filter(c => c !== "current" && c !== "pe") };
-  const ambiguous: [string, string][] = [];
+  if (!topic.tokens.length) return hidden;
+  const ambiguous: [string, string, string][] = [];
   for (const row of rows) {
     if (!reviewReport(row.subject)) continue;
-    const hosts = new Set<string>();
+    const hosts: string[] = [];
     const rest = rowSearchText(row).replace(/https?:\/\/([\p{L}\p{N}.-]+)/giu, (_, host: string) => {
-      for (const word of tokenizeSearch(host)) hosts.add(word);
+      hosts.push(host);
       return " ";
     });
-    if (!topic.tokens.some(t => hosts.has(t))) continue;
+    if (!hosts.length) continue;
     const words = new Set(tokenizeSearch(rest));
     if (topic.tokens.some(t => words.has(t)) || [...words].some(word => {
       const alias = CONCEPT_ALIASES[word];
       return alias && topic.concepts.includes(alias);
     })) continue;
-    ambiguous.push([row.id, rest]);
+    ambiguous.push([row.id, hosts.join(" "), rest]);
   }
   if (!ambiguous.length) return hidden;
   // Never write to the project database or cache unredacted review text.
   const scratch = new Database(":memory:");
   try {
-    scratch.exec("CREATE VIRTUAL TABLE prose USING fts5(id UNINDEXED, body, tokenize='porter unicode61')");
-    const add = scratch.prepare("INSERT INTO prose(id,body) VALUES(?,?)");
+    scratch.exec("CREATE VIRTUAL TABLE prose USING fts5(id UNINDEXED, hosts, body, tokenize='porter unicode61')");
+    const add = scratch.prepare("INSERT INTO prose(id,hosts,body) VALUES(?,?,?)");
     scratch.transaction(() => {
-      for (const [id, text] of ambiguous) {
-        add.run(id, text);
-        hidden.add(id);
-      }
+      for (const [id, hosts, text] of ambiguous) add.run(id, hosts, text);
     })();
+    // Require a genuine host match and no prose match with identical token rules.
+    const terms = buildFtsMatchExpr(topic, "terms");
     const matches = scratch.prepare("SELECT id FROM prose WHERE prose MATCH ?");
-    for (const row of matches.all(buildFtsMatchExpr(topic, "terms")) as { id: string }[]) hidden.delete(row.id);
+    const query = "hosts : (" + terms + ") NOT body : (" + terms + ")";
+    for (const row of matches.all(query) as { id: string }[]) hidden.add(row.id);
     return hidden;
   } finally { scratch.close(); }
 }
