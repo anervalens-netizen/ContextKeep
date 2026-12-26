@@ -481,9 +481,9 @@ it("compares observed release times across late imports without using capture ti
 it("keeps English and Romanian review lookups separate from release checks", async () => {
   const { deps, projectId, add } = await fixture();
   const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
-  const previous = add({ ...common, subject: "PR #87 pending", text: "release reviews recenzie recenzii revizuire revizuiri" });
+  const previous = add({ ...common, subject: "PR #87 pending", text: "release reviews recenzie recenzii revizuire revizuiri recenzia recenziile revizuirea revizuirile reviewul reviewurile" });
   add({ ...common, subject: "PR #87", text: "released", recordedAt: "2024-06-07T10:00:00Z" });
-  for (const word of ["reviews", "recenzie", "recenzii", "revizuire", "revizuiri"]) {
+  for (const word of ["reviews", "recenzie", "recenzii", "revizuire", "revizuiri", "recenzia", "recenziile", "revizuirea", "revizuirile", "reviewul", "reviewurile"]) {
     const result = search(deps, { q: "release " + word + " PR #87", projectId, scope: "working" });
     expect(result.workingRecords[0]?.id, word).toBe(previous);
     expect(result.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
@@ -506,4 +506,19 @@ it("counts a single dated review only once across lexical and temporal selection
       /order by bm25\(ck_records_fts\)/i.test(text));
     expect(extra).toHaveLength(0);
   } finally { sql.mockRestore(); }
+});
+
+it("checks Romanian PR references across inflected queries and release reports", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const waiting = add({ ...common, subject: "PR #73 în așteptare", text: "Status producție" });
+  const delivered = add({ ...common, subject: "Livrarea PR-ului #73", text: "Instalare verificată",
+    recordedAt: "2024-06-07T10:00:00Z" });
+  for (const q of ["PR-ul #73 este în producție?", "Status PR-ului #73", "Status PR #73"]) {
+    const rows = search(deps, { q, projectId, scope: "working" }).workingRecords;
+    expect(rows[0]?.id, q).toBe(delivered);
+    expect(rows.find(r => r.id === waiting)?.temporal?.newerReference).toBe("report");
+  }
+  const mixed = search(deps, { q: "Status PR-ul #73 și PR #74", projectId, scope: "working" });
+  expect(mixed.workingRecords.some(r => r.temporal?.newerReference)).toBe(false);
 });

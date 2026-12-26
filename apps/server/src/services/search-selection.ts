@@ -2,7 +2,7 @@ import type { SearchProfile, RetrievedRecordMatch } from "./search.js";
 import { compareInstants, validWriteTime } from "./instant.js";
 import { foldMemoryText as fold, reviewOverdue } from "./memory-freshness.js";
 
-const reviewIntent = /\b(?:reviews?|recenzie|recenzii|revizuire|revizuiri)\b/;
+const reviewIntent = /\b(?:review(?:s|ul|urile)?|recenzi(?:e|a|i|ile)|revizuir(?:e|ea|i|ile))\b/;
 
 // Keep exact, historical and intentional review lookups on their normal path.
 export function conversational(profile: SearchProfile) {
@@ -56,7 +56,7 @@ export function focusTerms(profile: SearchProfile, sample: string[]) {
     .slice(0, 4).map(x => x.word);
 }
 
-const reference = /\bpr\s*#\s*([1-9]\d{0,8})(?![\p{L}\p{N}_-])/gu;
+const reference = /\bpr(?:-ul|-ului)?\s*#\s*([1-9]\d{0,8})(?![\p{L}\p{N}_-])/gu;
 function singleReference(text: string) {
   const normalized = fold(text);
   const numbers = new Set(Array.from(normalized.matchAll(reference), m => m[1]));
@@ -90,7 +90,7 @@ export function referenceRanks(
     const time = temporal.rankTime ?? row.recordedAt;
     if (!validWriteTime(time) || compareInstants(time, now) > 0) continue;
     const clock = temporal.rankTime ? "observation" : "report";
-    const pending = /\b(?:pending|awaiting|waiting|blocked|in asteptarea|astept|asteapta|blocat\w*|deschis|open|ruleaza analiza)\b/.test(fold(text));
+    const pending = /\b(?:pending|awaiting|waiting|blocked|in asteptare(?:a)?|astept|asteapta|blocat\w*|deschis|open|ruleaza analiza)\b/.test(fold(text));
     reports.set(row.id, { clock, time, pending });
     const previous = latest.get(clock);
     if (!previous || compareInstants(time, previous) > 0) latest.set(clock, time);

@@ -452,7 +452,8 @@ export function retrieveRecordMatches(
   const working = args.basis === "agent_report" && args.statuses.length === 1 && args.statuses[0] === "proposed";
   const ref = scopedTerms && working ? releaseReference(args.q) : undefined;
   const referenceHits = ref
-    ? ftsQuery(eq(records.type, "fact"), '"pr ' + ref + '"')
+    ? ftsQuery(eq(records.type, "fact"),
+        ["pr", "pr ul", "pr ului"].map(prefix => '"' + prefix + ' ' + ref + '"').join(" OR "))
         .orderBy(desc(records.recordedAt), records.id).limit(16).all()
     : [];
   const varied = scopedTerms && working && !ref && conversational(profile) &&
