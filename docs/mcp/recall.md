@@ -30,8 +30,9 @@ permits, cards also retain an exact scoped task title in its original order.
 
 In `list_tasks` and `get_project_dossier`, use views `current`, `deferred`
 and `history`. Unresolved runs, invalid execution evidence and outstanding
-reconciliation always stay current. Ordinary work in paused or retired
-projects and blocked tasks with only deferred blockers appear in deferred.
+reconciliation always stay current. Suppressed work in paused or retired
+projects and nonterminal tasks with only deferred blockers appear in deferred,
+including when the task itself is open or in progress.
 Post-closure attention signals appear in history. Existing `attention` counts
 keep their original definition, which excludes some postponed work. The
 project's `attention.triage` and portfolio `triage` cover the entire selected

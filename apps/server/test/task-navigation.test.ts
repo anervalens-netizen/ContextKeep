@@ -578,3 +578,37 @@ it("keeps an exact scoped title on the first page before newer partial matches",
     expect((await call(app, "list_tasks", { ...input, offset: 1 })).items[0].id).not.toBe(created.taskId);
   }
 });
+
+it("retains deferred signals on non-blocked tasks and promotes only unresolved work on pause", async () => {
+  const { app, projectId } = await setup();
+  const ids: string[] = [];
+  for (const category of ["deferred", "blocking"]) {
+    const { taskId } = await call(app, "create_task", {
+      projectId, title: "Synthetic " + category, objective: "Check deferred signal",
+      status: category === "deferred" ? "open" : "in_progress", ...identity(),
+    });
+    ids.push(taskId);
+    await call(app, "capture_work", {
+      projectId, taskId, outcome: "Synthetic observation " + category,
+      checkpoint: { summary: "Check synthetic state", blockers: [{ text: "Check " + category, category }] },
+      ...identity(),
+    });
+  }
+  const scope = { projectId, selection: "actual_tasks", view: "deferred" };
+  const page = async () => (await call(app, "list_tasks", scope)).items.map((r: { id: string }) => r.id);
+  expect(await page()).toEqual([ids[0]]);
+  expect((await call(app, "get_project_dossier", scope)).attention.triage)
+    .toMatchObject({ current: 1, deferred: 1, history: 0 });
+  await call(app, "set_project_lifecycle", {
+    projectId, revision: 1, state: "paused", reason: "Synthetic pause", ...identity(),
+  });
+  expect(new Set(await page())).toEqual(new Set(ids));
+  expect((await call(app, "get_project_dossier", scope)).attention)
+    .toMatchObject({ count: 0, triage: { current: 0, deferred: 2, history: 0 } });
+  await call(app, "reserve_run", {
+    projectId, taskId: ids[1], operationKey: "synthetic-pause-run", inputHash: "e".repeat(64),
+    device: "fixture", identity: "owner", criteria: ["Inspect fixture"], ...identity(),
+  });
+  expect(await page()).toEqual([ids[0]]);
+  expect((await call(app, "list_tasks", { ...scope, view: "current" })).items).toMatchObject([{ id: ids[1] }]);
+});

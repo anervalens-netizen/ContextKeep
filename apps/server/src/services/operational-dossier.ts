@@ -1081,13 +1081,13 @@ type TriageGroup = "current" | "deferred" | "history";
 
 // Every legacy attention signal gets one destination. Unresolved execution
 // always takes priority, including on closed tasks and paused projects.
-function triageGroup(input: AttentionInput, needsAttention: boolean): TriageGroup | null {
+function triageGroup(input: AttentionInput, attention: ReturnType<typeof classifyTaskAttention>): TriageGroup | null {
   if (input.liveExecutions || input.verificationRequired || input.invalidEvidence ||
       input.reconciliationNeeded) return "current";
-  if (input.state === "done" || input.state === "cancelled") return needsAttention ? "history" : null;
-  if (!needsAttention && input.state !== "blocked") return null;
-  return !needsAttention || input.lifecycle === "paused" || input.lifecycle === "retired"
-    ? "deferred" : "current";
+  const deferred = attention.items.some(item => item.category === "deferred");
+  if (!attention.needsAttention && !deferred) return null;
+  if (input.state === "done" || input.state === "cancelled") return "history";
+  return attention.needsAttention && !attention.lifecycleSuppressed ? "current" : "deferred";
 }
 
 function projectAttentionReasonsForProjects(
@@ -1171,7 +1171,7 @@ function projectAttentionReasonsForProjects(
     const input = inputs.get(row.id)!;
     const attention = classifyTaskAttention(input);
     if (attention.needsAttention) reasons.set(row.id, [...new Set(attention.items.map(item => item.reason))]);
-    const group = triageGroup(input, attention.needsAttention);
+    const group = triageGroup(input, attention);
     if (group) {
       groups.set(row.id, group);
       counts.get(row.projectId)![group]++;
