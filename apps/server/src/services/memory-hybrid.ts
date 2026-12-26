@@ -369,6 +369,7 @@ export async function hybridPlan(
               temporalTier(a, profile.currentIntent) -
                 temporalTier(b, profile.currentIntent) ||
               Number(isExact(b)) - Number(isExact(a)) ||
+              Number(!!b.taskState?.matchedProgress) - Number(!!a.taskState?.matchedProgress) ||
               Number(relevantRule(b)) - Number(relevantRule(a)) ||
               (score(b)?.confidence ?? 0) - (score(a)?.confidence ?? 0) ||
               (score(b)?.fusion ?? 0) - (score(a)?.fusion ?? 0),

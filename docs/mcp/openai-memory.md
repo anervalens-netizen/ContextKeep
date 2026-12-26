@@ -33,7 +33,7 @@ or execution permissions are enabled.
 ## Client behavior
 
 Refresh tools and inspect `get_capabilities.memoryAI`. Enabled servers expose
-65 tools in MCP 2.27. Other servers expose 64. See [check_memory](recall.md) for opt-in comparisons. Old clients can still search. Use
+65 tools in MCP 2.28. Other servers expose 64. See [check_memory](recall.md) for opt-in comparisons. Old clients can still search. Use
 `search_context` with `projectId`, a short query in `q` and the desired
 `scope`. Set `localOnly: true` to force local retrieval on an upgraded server.
 Global, historical, phrase and identifier lookups stay local. The remote

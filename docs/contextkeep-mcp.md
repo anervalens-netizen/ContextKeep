@@ -1,6 +1,6 @@
 # MCP interface
 
-> Current source contract: MCP 2.27 / schema 19. Compact and conditional project
+> Current source contract: MCP 2.28 / schema 19. Compact and conditional project
 > catalogue reads extend the existing full response. Explicit task creation,
 > compatible task selection and classified attention build on the existing
 > task-scope, execution-evidence and no-replay contracts. Reports remain proposed.
@@ -8,7 +8,7 @@
 > [Execution evidence](VERIFICATION_EVIDENCE.md). The host widget is v7.4;
 > older installed resource reads remain available.
 
-MCP interface version: 2.27.0. Supported protocol contract: 2026-07-28.
+MCP interface version: 2.28.0. Supported protocol contract: 2026-07-28.
 
 See [personal preferences and contextual recall](mcp/recall.md) for rule suggestions, memory checks and compact tool discovery. The full catalogue has 64 local tools and 65 with OpenAI enabled.
 

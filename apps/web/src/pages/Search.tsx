@@ -255,6 +255,14 @@ export default function Search(): ReactNode {
       {result ? (
         <div className="mt-3 space-y-4">
           {result.completeness ? <p className="text-xs text-ck-muted">Returned {result.records.length} canonical and {result.workingRecords.length} working records. {Object.values(result.completeness).some((part) => part.mayHaveMore) ? "More matches may exist; narrow the query or project." : "No additional matches indicated."} {Object.values(result.completeness).some((part) => part.candidateLimitReached) ? "Candidate limit reached; additional matches may exist" : ""}</p> : <p className="text-xs text-ck-muted">Legacy snapshot: completeness unknown.</p>}
+          {result.ranking?.lexicalScoringLimit && result.completeness && (
+            <p className="text-xs text-ck-muted">
+              Lexical scoring limit per group {result.ranking.lexicalScoringLimit}.
+              {result.completeness.records.candidateLimitReached && " The canonical window filled."}
+              {result.completeness.workingRecords.candidateLimitReached && " The working window filled."}
+              {" "}The result limit controls how many matches are shown.
+            </p>
+          )}
           {moreRecords && limit < 200 ? <button type="button" disabled={searchQuery.isFetching || q.trim() !== debouncedQ} className="rounded-lg border border-ck-line px-3 py-2 text-sm disabled:opacity-50" onClick={() => navigateSearch((previous) => ({ ...previous, limit: Math.min(limit + 50, 200) }))}>Show more results</button> : null}
           {moreRecords && limit >= 200 ? <p role="status" className="text-xs text-ck-amber">Showing up to 200 per record group; refine search to find other matches.</p> : null}
           {result.completeness && !recordType && !recordedFrom && !recordedTo ? <p className="text-xs text-ck-muted">Discovery projects: up to {result.completeness.projects.limit}; sources: up to {result.completeness.sources.limit}. {result.completeness.projects.mayHaveMore || result.completeness.sources.mayHaveMore ? "More discovery matches may exist; refine search." : ""} These are bounded search windows, not exhaustive pagination.</p> : null}

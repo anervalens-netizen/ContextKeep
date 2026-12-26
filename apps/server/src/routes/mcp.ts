@@ -155,7 +155,14 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     errorHandler: (error, _request, reply) => {
       // Parser errors can contain submitted text. Do not log or echo them.
       const status = [400, 413, 415, 429].includes(error.statusCode ?? 0) ? error.statusCode! : 500;
-      return reply.code(status).send({ error: status === 429 ? "MCP rate limit exceeded." : "Invalid or failed MCP request." });
+      if (status === 429) {
+        const delay = Number(reply.getHeader("retry-after"));
+        return reply.header("cache-control", "no-store").code(429).send({
+          error: "MCP rate limit exceeded.", code: "rate_limit",
+          retryAfterSeconds: Number.isSafeInteger(delay) && delay >= 0 ? delay : null,
+        });
+      }
+      return reply.code(status).send({ error: "Invalid or failed MCP request." });
     },
     // Rate-limit BEFORE auth can short-circuit; rejected credentials count too.
     onRequest: [app.rateLimit({ max: 120, timeWindow: "1 minute" }), async (request, reply) => {

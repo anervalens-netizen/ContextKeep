@@ -101,6 +101,7 @@ export interface TaskDigest {
   } | null;
   ownerAction: string | null;
   lastActivityAt: string;
+  triageGroup?: "current" | "deferred" | "history";
   activeBlockers: number;
   executionStatus: string | null;
   verification: string | null;
@@ -114,11 +115,31 @@ export interface TaskDigest {
   stateToken: string;
   taskRevision: number;
 }
+type Triage = {
+  current: number;
+  deferred: number;
+  history: number;
+  projectOnly: { blocking: number; verification: number; deferred: number; legacy: number };
+};
+function TriageSummary({ value }: { value: Triage }) {
+  const tr = usePanelText();
+  const b = value.projectOnly;
+  return (
+    <span className="ck-triage">
+      <small>{tr("De verificat acum")} {value.current} · {tr("Amânate")} {value.deferred} · {tr("După închidere")} {value.history}</small>
+      {b.blocking + b.verification + b.deferred + b.legacy > 0 && (
+        <small>{tr("Fără sarcină asociată")} · {tr("Blocante")} {b.blocking} · {tr("Verificări")} {b.verification} · {tr("Amânate")} {b.deferred} · {tr("Istoric")} {b.legacy}</small>
+      )}
+    </span>
+  );
+}
+
 export interface ProjectDossier {
   project: { id: string; name: string; lifecycle: string };
   goals: Array<{ recordId: string; text: string }>;
   tasks: TaskDigest[];
   attention?: {
+    triage?: Triage;
     count: number;
     offset: number;
     limit: number;
@@ -157,6 +178,7 @@ export interface PortfolioPage {
     tasks: TaskDigest[];
     taskCount: number;
     moreTasks: boolean;
+    triage?: Triage;
     attentionCount?: number;
     attentionTasks?: TaskDigest[];
   }>;
@@ -402,6 +424,7 @@ export function ProjectNow({
   onTask,
   refreshIntervalMs = 15000,
   serverFiltered = false,
+  showAttentionList = true,
 }: {
   projectId: string;
   load: (
@@ -412,6 +435,7 @@ export function ProjectNow({
   onTask: (id: string) => void;
   refreshIntervalMs?: number | null;
   serverFiltered?: boolean;
+  showAttentionList?: boolean;
 }) {
   const tr = usePanelText();
   const [data, setData] = useState<ProjectDossier | null>(null),
@@ -612,7 +636,8 @@ export function ProjectNow({
       )}
       {data && (
         <>
-          {data.attention && data.attention.count > 0 && (
+          {data.attention?.triage && <TriageSummary value={data.attention.triage} />}
+          {showAttentionList && data.attention && data.attention.count > 0 && (
             <section
               aria-label={tr("Needs attention")}
               className="ck-attention-list"
@@ -632,6 +657,7 @@ export function ProjectNow({
                       {tr(stateLabel(t.state))}
                     </span>
                     <strong>{t.title}</strong>
+                    {t.triageGroup && <small>{tr({current: "De verificat acum", deferred: "Amânate", history: "După închidere"}[t.triageGroup])}</small>}
                     <span>
                       {t.unresolvedExecutionCount
                         ? `${t.unresolvedExecutionCount} execuții/dovezi necesită verificare`
@@ -839,6 +865,7 @@ export function PortfolioNow({
                 <small>
                   {p.lifecycle} · {p.taskCount} {tr(" lucrări ")}
                 </small>
+                {p.triage && <TriageSummary value={p.triage} />}
                 {typeof p.attentionCount === "number" &&
                   p.attentionCount > 0 && (
                     <span className="ck-owner-action">

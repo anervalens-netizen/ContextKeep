@@ -5,6 +5,18 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## MCP 2.28 task retrieval and operational views
+
+[Task lookup and attention](docs/mcp/recall.md#task-lookup-and-attention)
+extends ME-07 and ME-17 with bounded, scoped discovery and ME-11 with
+generation-aware search cards. ME-22 distinguishes candidate saturation
+from byte omissions. The existing ME-41 toolkit and ME-42–45 release
+checks remain in force. Schema 19 stays unchanged. Synthetic regression
+coverage includes older progress versus current state, scoped titles,
+cache invalidation, triage pagination and transport replay limits.
+Representative recall qualification remains open. Installed evidence and
+owner-specific comparisons stay private.
+
 ## MCP 2.27 recall candidate
 
 [Scoped recall](docs/mcp/recall.md) extends ME-17 and ME-39 ranking and

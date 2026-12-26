@@ -1,6 +1,6 @@
 # SDK compatibility
 
-MCP interface version: 2.27.0. Supported protocol contract: 2026-07-28.
+MCP interface version: 2.28.0. Supported protocol contract: 2026-07-28.
 
 See [personal preferences and contextual recall](recall.md) for rule suggestions, memory checks and compact tool discovery. The full catalogue has 64 local tools and 65 with OpenAI enabled.
 

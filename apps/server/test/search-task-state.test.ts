@@ -403,3 +403,57 @@ describe("ME-05 effective task state in search", () => {
     )).toBe(true);
   });
 });
+
+it("finds a task title before repeated mentions in a saturated working window", async () => {
+  const q = "SYNTHETIC-CHECK-42056";
+  const { app, projectId, taskId } = await setup(q + " " + "lengthy objective ".repeat(12));
+  for (let i = 0; i < 100; i++)
+    addRecord(app, projectId, { subject: "Mention " + i, text: q, reviewStatus: "proposed" });
+  const result = await call(app, "search_context", {
+    projectId, q, scope: "all", representation: "cards", localOnly: true, limit: 10, maxResultBytes: 12000,
+  });
+  expect(result.workingRecords[0]).toMatchObject({ recordId: taskId, reviewStatus: "proposed" });
+  expect(result.ranking.lexicalScoringLimit).toBe(80);
+  expect(result.completeness.workingRecords.candidateLimitReached).toBe(true);
+  expect(result.budget.omittedWorking).toBe(10 - result.workingRecords.length);
+  expect(result.budget.actualBytes).toBeLessThanOrEqual(12000);
+  const filtered = await call(app, "search_context", { projectId, q, scope: "working", recordType: "fact" });
+  expect(filtered.workingRecords.every((r: { recordId: string }) => r.recordId !== taskId)).toBe(true);
+});
+
+it("uses prior next steps for discovery without replacing a later task state or widening filters", async () => {
+  const { app, projectId, taskId } = await setup("Synthetic load test");
+  const step = await call(app, "report_task_progress", {
+    projectId, taskId, taskRevision: 1, expectedProgressRecordId: null, status: "in_progress",
+    summary: "Preparing the fixture", nextAction: "Inspect frozen signal on the device",
+    ownerAction: null, evidenceText: "Synthetic proof", ...identity(),
+  });
+  const latest = await report(app, projectId, taskId, "done", step.progress.recordId);
+  const other = await call(app, "create_project", { name: "Synthetic unrelated scope", ...identity() });
+  for (const id of [projectId, other.id])
+    for (let i = 0; i < 100; i++)
+      addRecord(app, id, { subject: "Signal " + i, text: "Synthetic", reviewStatus: "proposed" });
+  const input = {
+    projectId, q: "frozen signal", scope: "all", representation: "cards", localOnly: true,
+    limit: 10, maxResultBytes: 12000,
+  };
+  const before = businessState(app);
+  const result = await call(app, "search_context", input);
+  expect(result.workingRecords[0]).toMatchObject({
+    recordId: taskId, reviewStatus: "proposed",
+    taskState: {
+      effectiveState: "done", stateProvenance: { recordId: latest.progress.recordId },
+      matchedProgress: { recordId: step.progress.recordId, field: "nextAction", reviewStatus: "proposed" },
+    },
+  });
+  expect(result.budget.actualBytes).toBeLessThanOrEqual(12000);
+  expect(JSON.stringify(result)).not.toContain("on the device");
+  for (const filter of [
+    { scope: "canonical" }, { match: "phrase" }, { recordType: "fact" }, { projectId: other.id },
+    { recordedFrom: "2020-01-01" }, { q: "rozen signal" },
+  ]) {
+    const page = await call(app, "search_context", { ...input, ...filter });
+    expect([...page.records, ...page.workingRecords].some(r => r.recordId === taskId)).toBe(false);
+  }
+  expect(businessState(app)).toEqual(before);
+});

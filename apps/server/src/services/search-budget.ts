@@ -94,6 +94,7 @@ function card(record: Record<string, unknown>): Record<string, unknown> {
 export function packSearchCards(
   source: BoundedSearch,
   maxResultBytes: number,
+  taskTitle?: string,
 ): BoundedSearch {
   const originalRecords = source.records.length;
   const originalWorking = source.workingRecords.length;
@@ -160,6 +161,15 @@ export function packSearchCards(
     return false;
   }
 
+  // Keep the first hit in each authority bucket and preserve temporal order.
+  // When there is room for a second card, prefer an exact scoped task title.
+  function trim(rows: Record<string, unknown>[]) {
+    const last = rows.at(-1);
+    if (rows.length > 2 && taskTitle && last?.taskState && typeof last.subject === "string" &&
+        last.subject.trim().toLowerCase() === taskTitle.trim().toLowerCase()) {
+      rows.splice(-2, 1);
+    } else rows.pop();
+  }
   let bytes = serializedSize();
   while (bytes > maxResultBytes) {
     const cardCount = packed.records.length + packed.workingRecords.length;
@@ -184,9 +194,9 @@ export function packSearchCards(
       (!canRemoveWorking ||
         packed.records.length >= packed.workingRecords.length)
     ) {
-      packed.records.pop();
+      trim(packed.records);
     } else {
-      packed.workingRecords.pop();
+      trim(packed.workingRecords);
     }
     budget.omittedRecords = originalRecords - packed.records.length;
     budget.omittedWorking = originalWorking - packed.workingRecords.length;

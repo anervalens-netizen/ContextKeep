@@ -19,6 +19,7 @@ type ResolutionValue = {
 };
 
 type CheckpointBlocker = {
+  projectId: string;
   blockerId: string;
   taskId: string | null;
   text: string;
@@ -107,7 +108,7 @@ function checkpointBlockersForProjects(
     .prepare(
       `
       SELECT id, revision, review_status AS reviewStatus, recorded_at AS recordedAt,
-             value_json AS valueJson
+             value_json AS valueJson, project_id AS projectId
       FROM records
       WHERE project_id IN (${projectPlaceholders(projectIds)})
         AND value_json IS NOT NULL
@@ -119,6 +120,7 @@ function checkpointBlockersForProjects(
     )
     .all(...projectIds, ...(taskId ? [taskId] : [])) as Array<{
     id: string;
+    projectId: string;
     revision: number;
     reviewStatus: string;
     recordedAt: string;
@@ -131,6 +133,7 @@ function checkpointBlockersForProjects(
     if (!checkpoint || (taskId && checkpoint.taskId !== taskId)) continue;
     checkpoint.blockers.forEach((text, index) => {
       blockers.push({
+        projectId: row.projectId,
         blockerId: blockerIdFor(row.id, row.revision, index),
         taskId: checkpoint.taskId ?? null,
         text,
@@ -188,6 +191,7 @@ function resolutionRowsForProject(
 export function activeBlockerCategoriesByTaskForProjects(
   deps: ServiceDeps,
   projectIds: string[],
+  unassigned?: Map<string, BlockerCategoryCounts>,
 ): Map<string, BlockerCategoryCounts> {
   const blockers = checkpointBlockersForProjects(deps, projectIds);
   const resolutions = resolutionRowsForProjects(deps, projectIds);
@@ -199,15 +203,17 @@ export function activeBlockerCategoriesByTaskForProjects(
   const counts = new Map<string, BlockerCategoryCounts>();
   for (const blocker of blockers) {
     if (
-      !blocker.taskId ||
       resolved.has(blocker.blockerId) ||
       (blocker.checkpointStatus !== "proposed" &&
         blocker.checkpointStatus !== "accepted")
     )
       continue;
-    const summary = counts.get(blocker.taskId) ?? { blocking: 0, verification: 0, deferred: 0, legacy: 0 };
+    const target = blocker.taskId ? counts : unassigned;
+    if (!target) continue;
+    const id = blocker.taskId ?? blocker.projectId;
+    const summary = target.get(id) ?? { blocking: 0, verification: 0, deferred: 0, legacy: 0 };
     summary[blocker.category ?? "legacy"]++;
-    counts.set(blocker.taskId, summary);
+    target.set(id, summary);
   }
   return counts;
 }
@@ -227,10 +233,12 @@ export function activeBlockerCountsByTask(
 export function getBlockerState(
   deps: ServiceDeps,
   projectId: string,
-  page: { offset?: number; limit?: number; taskId?: string; state?: "active" | "resolved" | "all"; includeHistory?: boolean } = {},
+  page: { offset?: number; limit?: number; taskId?: string; state?: "active" | "resolved" | "all"; projectOnly?: boolean; includeHistory?: boolean } = {},
 ) {
   requireProject(deps, projectId);
-  const blockers = checkpointBlockersForProject(deps, projectId, page.taskId);
+  if (page.projectOnly && page.taskId) throw new ApiError(400, "invalid_scope", "Use either projectOnly or taskId.");
+  const blockers = checkpointBlockersForProject(deps, projectId, page.taskId)
+    .filter(b => !page.projectOnly || b.taskId === null);
   const resolutions = resolutionRowsForProject(deps, projectId);
   const resolutionByBlocker = new Map<
     string,
@@ -242,7 +250,7 @@ export function getBlockerState(
     resolutionByBlocker.set(value.blockerId, { row, value });
   }
 
-  const historyAll = blockers.map((blocker) => {
+  const historyAll = blockers.map(({projectId: _project, ...blocker}) => {
     const resolution = resolutionByBlocker.get(blocker.blockerId);
     const checkpointActive =
       blocker.checkpointStatus === "proposed" ||
@@ -305,7 +313,7 @@ export function getBlockerState(
     active: state !== "resolved" ? activeAll.slice(offset, offset + limit) : [],
     resolved: state !== "active" ? resolvedAll.slice(offset, offset + limit) : [],
     history: includeHistory ? selectedHistory.slice(offset, offset + limit) : [],
-    selection: { state, includeHistory, historyCount: selectedHistory.length },
+    selection: { state, includeHistory, historyCount: selectedHistory.length, ...(page.projectOnly ? {projectOnly: true} : {}) },
     activeCount: activeAll.length,
     categoryCounts: activeAll.reduce<BlockerCategoryCounts>((counts, item) => { counts[item.category ?? "legacy"]++; return counts; }, { blocking: 0, verification: 0, deferred: 0, legacy: 0 }),
     resolvedCount: resolvedAll.length,

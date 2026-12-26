@@ -506,3 +506,75 @@ it("filters before pagination using effective state and shared attention, retain
   expect((await call(app,"list_tasks",{projectId})).total).toBe(before);
   await call(app,"list_tasks",{...scope,view:"unknown"},true);
 });
+
+it("separates deferred and post-closure signals, keeps live receipts current and pages project-only reports", async () => {
+  const { app, projectId } = await setup();
+  const ids: string[] = [];
+  for (const category of ["blocking", "deferred", "verification", "live"]) {
+    const { taskId } = await call(app, "create_task", {
+      projectId, title: "Synthetic " + category, objective: "Check triage", ...identity(),
+    });
+    ids.push(taskId);
+    await call(app, "report_task_progress", {
+      projectId, taskId, taskRevision: 1, expectedProgressRecordId: null,
+      status: ids.length <= 2 ? "blocked" : "done", summary: "Check fixture",
+      nextAction: null, ownerAction: null, evidenceText: "Synthetic state inspected", ...identity(),
+    });
+    if (category === "live") {
+      await call(app, "reserve_run", {
+        projectId, taskId, operationKey: "synthetic-triage-live", inputHash: "e".repeat(64),
+        device: "fixture", identity: "owner", criteria: ["Inspect fixture"], ...identity(),
+      });
+    } else {
+      await call(app, "capture_work", {
+        projectId, taskId, outcome: "Synthetic checkpoint " + category,
+        checkpoint: { summary: "Check categories", blockers: [{ text: "Check fixture " + category, category }] },
+        ...identity(),
+      });
+    }
+  }
+  await call(app, "capture_work", {
+    projectId, outcome: "Project observations",
+    checkpoint: { projectLevelIntent: "project_note", summary: "Older notes", blockers: ["Older one", "Older two"] },
+    ...identity(),
+  });
+  const scope = { projectId, selection: "actual_tasks", limit: 1 };
+  const expected = { current: 2, deferred: 1, history: 1, projectOnly: { blocking: 0, verification: 0, deferred: 0, legacy: 2 } };
+  for (const [view, matches] of Object.entries({
+    current: [ids[0], ids[3]], deferred: [ids[1]], history: [ids[2]], attention: [ids[0], ids[2], ids[3]],
+  })) {
+    const page = await call(app, "list_tasks", { ...scope, view, limit: 10 });
+    expect(new Set(page.items.map((row: { id: string }) => row.id))).toEqual(new Set(matches));
+    const dossier = await call(app, "get_project_dossier", { ...scope, view });
+    expect(dossier.pagination.total).toBe(matches.length);
+    expect(dossier.attention).toMatchObject({ count: 3, triage: expected });
+  }
+  for (const projection of ["compact", "full"]) {
+    const portfolio = await call(app, "get_portfolio", { selection: "actual_tasks", projection });
+    expect(portfolio.items.find((p: { id: string }) => p.id === projectId)).toMatchObject({
+      attentionCount: 3, triage: expected,
+    });
+  }
+  const filters = { projectId, projectOnly: true, limit: 1, state: "active" };
+  const first = await call(app, "list_blockers", filters);
+  const last = await call(app, "list_blockers", { ...filters, offset: first.pagination.activeNextOffset });
+  expect(first).toMatchObject({ activeCount: 2, selection: { projectOnly: true } });
+  expect(last.pagination.activeNextOffset).toBeNull();
+  expect([...first.active, ...last.active].every(item => item.taskId === null)).toBe(true);
+  await call(app, "list_blockers", { ...filters, taskId: ids[1] }, true);
+});
+
+it("keeps an exact scoped title on the first page before newer partial matches", async () => {
+  const { app, projectId } = await setup();
+  const q = "Synthetic identity";
+  const created = await call(app, "create_task", { projectId, title: q, objective: q, ...identity() });
+  await call(app, "create_task", { projectId, title: q + " notes", objective: q, ...identity() });
+  for (const options of [{}, { view: "recent" }, { view: "active" }]) {
+    const input = { projectId, q, selection: "actual_tasks", limit: 1, ...options };
+    const first = await call(app, "list_tasks", input);
+    expect(first).toMatchObject({ total: 2, nextOffset: 1, items: [{ id: created.taskId }] });
+    const dossier = await call(app, "get_project_dossier", input);
+    expect(dossier.tasks[0].taskId).toBe(created.taskId);
+    expect((await call(app, "list_tasks", { ...input, offset: 1 })).items[0].id).not.toBe(created.taskId);
+  }
+});

@@ -1,7 +1,55 @@
 # Personal preferences and contextual recall
 
-MCP 2.27 keeps database schema 19. Inspect `get_capabilities` after refreshing
+MCP 2.28 keeps database schema 19. Inspect `get_capabilities` after refreshing
 a connection. Search, preview and resume confer no additional permissions.
+
+## Task lookup and attention
+
+Use `resume_task` with both IDs for a known task. For a known title, start
+with `list_tasks` in the project, `selection=actual_tasks`, `projection=compact`
+and a literal `q`. Exact titles sort before partial titles. Equal titles
+remain separate identities. Inspect the returned IDs before resuming.
+
+For free text, `search_context` still separates canonical records and proposed
+agent reports. In a saturated project term search up to eight scoped title
+candidates can enter the lexical window. Exact IDs and temporal tiers retain
+priority. In a neutral, unfiltered, saturated working search a phrase may
+also locate one proposed task through a linked report. The lookup examines
+up to 256 undated progress reports within the latest 1,024 proposed rows in
+that project. `taskState.matchedProgress` points to the reported next step.
+Read the effective state and current next action before acting. A match can
+be older than the current report. No observation gains authority through search.
+
+Read three separate limits. `ranking.lexicalScoringLimit` bounds local scoring
+per group. `completeness.*.candidateLimitReached` signals possible unseen
+matches, whose number is unknown. The card budget counts only rows removed
+from the selected page in `omittedRecords` and `omittedWorking`. More bytes
+can recover a clipped page. Narrow the query for a saturated window. The
+first result in each requested nonempty group stays protected. Where space
+permits, cards also retain an exact scoped task title in its original order.
+
+In `list_tasks` and `get_project_dossier`, use views `current`, `deferred`
+and `history`. Unresolved runs, invalid execution evidence and outstanding
+reconciliation always stay current. Ordinary work in paused or retired
+projects and blocked tasks with only deferred blockers appear in deferred.
+Post-closure attention signals appear in history. Existing `attention` counts
+keep their original definition, which excludes some postponed work. The
+project's `attention.triage` and portfolio `triage` cover the entire selected
+task set, including when a task page is filtered. `projectOnly` counts active
+mentions without a task by category. Inspect those using `list_blockers` with
+`projectOnly=true` and no task ID. Nothing is resolved by applying a filter.
+
+## HTTP throttling
+
+HTTP 429 includes the server delay when available. A stateless Python bridge
+can wrap its single-attempt sender with `ops/mcp_transport.py` and raise
+`RateLimited` with the Retry-After header on this status. It returns JSON-RPC
+error -32029 with the delay and retry count. Only allowlisted local reads
+can retry once for a valid wait up to two seconds. Search requires explicit
+`localOnly=true`. No automatic replay applies to writes, unknown methods,
+application errors, timeouts or uncertain outcomes. Check the original
+receipt before retrying a write. Reconnect long-running stdio clients after
+updating the adapter.
 
 ## Start a task
 

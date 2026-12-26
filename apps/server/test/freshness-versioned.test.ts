@@ -1155,3 +1155,26 @@ describe("freshness work and retention budgets", () => {
     measure.stop();
   });
 });
+
+it("reuses card freshness only within a managed generation and bypasses it for an external transaction", async () => {
+  const f = await fixture();
+  f.insert([f.canonical, f.row(2)]);
+  const deps = f.t.app.ck.deps;
+  const service = new ContextKeepMemoryService(deps);
+  const read = () => service.searchContext({ scope: "project", projectId: f.projectId }, {
+    q: "gateway", projectId: f.projectId, scope: "all", representation: "cards",
+  });
+  const measure = measureSql(f.t);
+  expect(read()).toMatchObject({ records: [{ recordId: f.canonical.id }] });
+  expect(measure.stats.proposalScans).toBe(1);
+  measure.reset();
+  read();
+  expect(measure.stats.proposalScans).toBe(0);
+  deps.sqlite.transaction(read)();
+  expect(measure.stats.proposalScans).toBe(1);
+  f.insert([f.row(3)]);
+  f.bump();
+  expect(read()).toMatchObject({ budget: { totalWorkingBeforePacking: 2 } });
+  expect(measure.stats.proposalScans).toBe(2);
+  measure.stop();
+});

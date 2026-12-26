@@ -1,3 +1,4 @@
+import type { TaskNavigationView, BlockerCategoryCounts } from "@contextkeep/shared";
 import type { EvidenceBasis, ReviewStatus } from "@contextkeep/shared";
 import { safeText } from "./redaction.js";
 import { taskSelectionPredicate, type TaskSelection } from "./task-selection.js";
@@ -101,7 +102,7 @@ export function getTaskProgressMany(
           PARTITION BY tr.task_id
           ORDER BY CAST(json_extract(r.value_json,'$.revision') AS INTEGER) DESC,r.recorded_at DESC,r.id DESC
         ) AS progressRank
-      FROM workflow_task_records tr JOIN records r ON r.id=tr.record_id
+      FROM workflow_task_records tr CROSS JOIN records r ON r.id=tr.record_id
       WHERE tr.task_id IN (${ids.map(() => "?").join(",")})
         AND ${currentRecords} AND json_valid(r.value_json)
         AND json_extract(r.value_json,'$.kind')='task_progress'
@@ -948,9 +949,9 @@ function taskRows(
     max(r.updated_at,coalesce((SELECT max(e.recorded_at) FROM records e JOIN workflow_task_records tr ON tr.record_id=e.id WHERE tr.task_id=r.id AND e.review_status IN ('accepted','proposed')),r.updated_at),
     coalesce((SELECT max(w.updated_at) FROM workflow_runs w WHERE w.task_id=r.id),r.updated_at)) AS lastActivityAt
     FROM records r WHERE r.project_id=? AND r.type='action' AND ${currentRecords} AND ${taskSelectionPredicate(selection)}${search}
-    ORDER BY lastActivityAt DESC,r.id DESC LIMIT ? OFFSET ?`,
+    ORDER BY ${query ? "lower(r.subject)=lower(?) DESC," : ""} lastActivityAt DESC,r.id DESC LIMIT ? OFFSET ?`,
     )
-    .all(...(query ? [projectId, query] : [projectId]), limit, offset) as TaskRow[];
+    .all(...(query ? [projectId, query, query] : [projectId]), limit, offset) as TaskRow[];
 }
 
 function sqlPlaceholders(values: readonly unknown[]): string {
@@ -1076,16 +1077,37 @@ function taskProgressForProjects(deps: ServiceDeps, projectIds: string[]) {
   return progressByTask;
 }
 
+type TriageGroup = "current" | "deferred" | "history";
+
+// Every legacy attention signal gets one destination. Unresolved execution
+// always takes priority, including on closed tasks and paused projects.
+function triageGroup(input: AttentionInput, needsAttention: boolean): TriageGroup | null {
+  if (input.liveExecutions || input.verificationRequired || input.invalidEvidence ||
+      input.reconciliationNeeded) return "current";
+  if (input.state === "done" || input.state === "cancelled") return needsAttention ? "history" : null;
+  if (!needsAttention && input.state !== "blocked") return null;
+  return !needsAttention || input.lifecycle === "paused" || input.lifecycle === "retired"
+    ? "deferred" : "current";
+}
+
 function projectAttentionReasonsForProjects(
   deps: ServiceDeps,
   projectIds: string[],
   rows: TaskRow[],
   progressByTask = taskProgressForProjects(deps,projectIds),
-): Map<string, string[]> {
+) {
   const reasons = new Map<string, string[]>();
-  if (projectIds.length === 0) return reasons;
+  const groups = new Map<string, TriageGroup>();
+  const projectMentions = new Map<string, BlockerCategoryCounts>();
+  const counts = new Map(projectIds.map(id => [id, {current: 0, deferred: 0, history: 0}]));
+  const summary = (projectId: string) => ({
+    ...counts.get(projectId)!,
+    projectOnly: projectMentions.get(projectId) ?? { blocking: 0, verification: 0, deferred: 0, legacy: 0 },
+  });
+  const result = { reasons, groups, summary };
+  if (projectIds.length === 0) return result;
   const checkpoints = latestCheckpointsForProjects(deps, projectIds);
-  const blockerCategories = activeBlockerCategoriesByTaskForProjects(deps, projectIds);
+  const blockerCategories = activeBlockerCategoriesByTaskForProjects(deps, projectIds, projectMentions);
   const lifecycles = new Map((deps.sqlite.prepare(
     `SELECT id,lifecycle FROM projects WHERE id IN (${sqlPlaceholders(projectIds)})`
   ).all(...projectIds) as Array<{id: string; lifecycle: string}>).map(p => [p.id, p.lifecycle]));
@@ -1145,19 +1167,17 @@ function projectAttentionReasonsForProjects(
     const input = inputs.get(row.taskId);
     if (input) input.reconciliationNeeded = row.n;
   }
-  for (const [taskId, input] of inputs) {
+  for (const row of rows) {
+    const input = inputs.get(row.id)!;
     const attention = classifyTaskAttention(input);
-    if (attention.needsAttention) reasons.set(taskId, [...new Set(attention.items.map(item => item.reason))]);
+    if (attention.needsAttention) reasons.set(row.id, [...new Set(attention.items.map(item => item.reason))]);
+    const group = triageGroup(input, attention.needsAttention);
+    if (group) {
+      groups.set(row.id, group);
+      counts.get(row.projectId)![group]++;
+    }
   }
-  return reasons;
-}
-
-function projectAttentionReasons(
-  deps: ServiceDeps,
-  projectId: string,
-  rows: TaskRow[],
-): Map<string, string[]> {
-  return projectAttentionReasonsForProjects(deps, [projectId], rows);
+  return result;
 }
 
 function taskDigest(deps: ServiceDeps, row: TaskRow) {
@@ -1195,7 +1215,7 @@ export function projectDossier(
   attentionOffset: number | null = null,
   attentionLimit = 10,
   selection: TaskSelection = "all_actions",
-  view?: "recent" | "attention" | "active",
+  view?: TaskNavigationView,
   q?: string,
 ) {
   const project = requireProject(deps, projectId);
@@ -1236,11 +1256,8 @@ export function projectDossier(
           !navigation && offset === 0 && rows.length === projectTotal
             ? rows
             : taskRows(deps, projectId, 0, projectTotal, selection);
-        const attentionReasonIndex = projectAttentionReasons(
-          deps,
-          projectId,
-          attentionRows,
-        );
+        const triage = projectAttentionReasonsForProjects(deps, [projectId], attentionRows);
+        const attentionReasonIndex = triage.reasons;
         const attentionCandidates = attentionRows.filter((row) =>
           attentionReasonIndex.has(row.id),
         );
@@ -1254,6 +1271,7 @@ export function projectDossier(
           return {
             ...digest,
             needsAttention: true,
+            triageGroup: triage.groups.get(row.id),
             attentionReasons: [
               ...new Set([...digest.attentionReasons, ...indexedReasons]),
             ],
@@ -1266,6 +1284,7 @@ export function projectDossier(
             : null;
         return {
           count: attentionCandidates.length,
+          triage: triage.summary(projectId),
           offset: resolvedAttentionOffset,
           limit: boundedAttentionLimit,
           tasks: attentionTasks,
@@ -1359,7 +1378,7 @@ export function portfolioOverview(
     rows.push(row);
     rowsByProject.set(row.projectId, rows);
   }
-  const attentionReasons = projectAttentionReasonsForProjects(
+  const { reasons: attentionReasons, groups, summary } = projectAttentionReasonsForProjects(
     deps,
     projectIds,
     allRows,
@@ -1402,12 +1421,14 @@ export function portfolioOverview(
           tasks,
           taskCount: rows.length,
           attentionCount: attentionRows.length,
+          triage: summary(p.id),
         };
       }
       const attentionTasks = attentionRows.slice(0, 3).map((row) => {
         const item = digest(row);
         return {
           ...item,
+          triageGroup: groups.get(row.id),
           needsAttention: true,
           attentionReasons: [
             ...new Set([
@@ -1423,6 +1444,7 @@ export function portfolioOverview(
         taskCount: rows.length,
         moreTasks: rows.length > tasks.length,
         attentionCount: attentionRows.length,
+        triage: summary(p.id),
         attentionTasks,
       };
     }),
@@ -1431,7 +1453,7 @@ export function portfolioOverview(
     limit,
     nextOffset: offset + limit < total ? offset + limit : null,
     semantics:
-      "Bounded recent tasks plus an independently computed attention projection per project. Retired projects are excluded unless requested.",
+      "Triage separates current work and unresolved executions, deferred signals including postponed blocks, and historical follow-ups. projectOnly counts active unassigned mentions by category. Legacy attentionCount is unchanged.",
   };
 }
 
@@ -1652,20 +1674,23 @@ export function operationalTimeline(
 // Only the selected project's identities are inspected; returned pages stay bounded.
 export function taskNavigationPage(
   deps: ServiceDeps, projectId: string, offset: number, limit: number,
-  selection: TaskSelection, view: "recent" | "attention" | "active", q?: string,
+  selection: TaskSelection, view: TaskNavigationView, q?: string,
 ) {
   requireProject(deps,projectId);
   const query=q?.trim().toLowerCase();
   const rows=taskRowsForProjects(deps,[projectId],selection)
     .filter(row=>!query || row.subject.toLowerCase().includes(query));
+  if (query) rows.sort((a,b) => Number(b.subject.toLowerCase() === query) - Number(a.subject.toLowerCase() === query));
   const progressByTask=taskProgressForProjects(deps,[projectId]);
-  const attention=view==="attention" ? projectAttentionReasonsForProjects(deps,[projectId],rows,progressByTask) : null;
+  const attention = view === "active" || view === "recent" ? null :
+    projectAttentionReasonsForProjects(deps, [projectId], rows, progressByTask);
   const candidates=rows.map(row=>{
     const operationalProgress=progressByTask.get(row.id) ?? null;
     const state=effectiveTaskState(deps,row,operationalProgress);
     return {...row,operationalProgress,effectiveState:state.state,stateSource:state.stateSource};
   }).filter(row=>view==="active" ? !["done","cancelled"].includes(row.effectiveState)
-    : view==="attention" ? attention!.has(row.id) : true);
+    : view==="recent" ? true
+    : view==="attention" ? attention!.reasons.has(row.id) : attention!.groups.get(row.id) === view);
   const total=candidates.length;
   return {selection,view,items:candidates.slice(offset,offset+limit),total,offset,limit,
     nextOffset:offset+limit<total?offset+limit:null};

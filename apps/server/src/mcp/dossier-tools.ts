@@ -1,3 +1,4 @@
+import { TaskNavigationView } from "@contextkeep/shared";
 import { protectedTaskResume } from "../services/protected-context.js";
 import { safeValue } from "./safety.js";
 import { ApiError } from "../lib/errors.js";
@@ -52,11 +53,11 @@ export function registerDossierTools(
 ) {
   define(
     "get_project_dossier",
-    "Current tasks, outcomes, next steps and owner input; not old history.",
+    "Task state and next steps. Separate current, deferred and history views. attention.triage counts the full project.",
     z.strictObject({
       projectId: uuid,
       ...page,
-      view: z.enum(["recent","attention","active"]).optional(),
+      view: TaskNavigationView.optional(),
       q: z.string().trim().min(1).max(200).optional(),
       attentionOffset: z.number().int().min(0).optional(),
       attentionLimit: z.number().int().min(1).max(50).default(10),

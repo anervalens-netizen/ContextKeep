@@ -260,7 +260,7 @@ const BlockerStateResult = z.object({
   activeCount: z.number().int().min(0),
   resolvedCount: z.number().int().min(0),
   historyCount: z.number().int().min(0),
-  selection: z.object({ state: z.enum(["active", "resolved", "all"]), includeHistory: z.boolean(), historyCount: z.number().int().min(0) }),
+  selection: z.object({ projectOnly: z.boolean().optional(), state: z.enum(["active", "resolved", "all"]), includeHistory: z.boolean(), historyCount: z.number().int().min(0) }),
   pagination: z.object({
     offset: z.number().int().min(0),
     limit: z.number().int().min(1).max(50),
@@ -407,14 +407,19 @@ export interface ContextKeepMcpOptions {
 /** Omit explicit allow-all defaults while preserving the advertised constraints.
  * UUID format already describes the generated regex; runtime Zod stays exact.
  */
-function compactToolSchema(value: unknown): void {
+function compactToolSchema(value: unknown, output = false): void {
   if (!value || typeof value !== "object") return;
   const node = value as Record<string, unknown>;
   if (node.format === "uuid") delete node.pattern;
   const extras = node.additionalProperties;
   if (extras === true || (extras && typeof extras === "object" && Object.keys(extras).length === 0))
     delete node.additionalProperties;
-  for (const child of Object.values(node)) compactToolSchema(child);
+  // Draft 7 enum/const already exclude every non-string in these cases.
+  // Leave the explicit type on inputs for form builders.
+  if (output && node.type === "string" && (typeof node.const === "string" ||
+      (Array.isArray(node.enum) && node.enum.length && node.enum.every(v => typeof v === "string"))))
+    delete node.type;
+  for (const child of Object.values(node)) compactToolSchema(child, output);
 }
 
 export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[], options: ContextKeepMcpOptions = {}) {
@@ -453,7 +458,7 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       // default dialect. Omit the repeated optional dialect declaration.
       delete (metadata.inputSchema as Record<string, unknown>).$schema;
       compactToolSchema(metadata.inputSchema);
-      compactToolSchema(metadata.outputSchema);
+      compactToolSchema(metadata.outputSchema, true);
       MCP_TOOL_METADATA_CACHE.set(cacheKey, metadata);
       mcpToolMetadataCompileCount += 1;
     }
@@ -673,8 +678,8 @@ export function createContextKeepMcpServer(deps: ServiceDeps, secrets: string[],
       subject: z.string().trim().min(1).max(400).default("work-capture"),
       progressUpdates: z.array(z.strictObject({ recordId: z.string().uuid(), revision: z.number().int().min(1), taskStatus: TaskStatus })).max(20).default([]),
       checkpoint: CheckpointInput.optional(), ...RequiredIdentityFields, idempotencyKey: WriteKey }), false, (input) => captureWork(deps, { ...input, eventAt: normalizeUtcIso(input.eventAt) }, actorFor(input)), CaptureResult);
-  define("list_blockers", "Read blocker pages with exact counts and state/history paging. includeHistory=false omits history. IDs bind checkpoint/index; omission never resolves a blocker.",
-    z.strictObject({ projectId: ProjectId, taskId: z.string().uuid().optional(), state: z.enum(["active", "resolved", "all"]).default("all"), includeHistory: z.boolean().default(true), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(50).default(25) }), true,
+  define("list_blockers", "Read blocker pages with exact counts. projectOnly=true selects unassigned mentions before paging. includeHistory=false omits history. IDs bind checkpoint/index; omission never resolves a blocker.",
+    z.strictObject({ projectId: ProjectId, taskId: z.string().uuid().optional(), projectOnly: z.boolean().optional(), state: z.enum(["active", "resolved", "all"]).default("all"), includeHistory: z.boolean().default(true), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(50).default(25) }), true,
     (input) => { if (input.taskId) requireTaskScope(deps, input.projectId, input.taskId); return getBlockerState(deps, input.projectId, input); }, BlockerStateResult);
   define("resolve_blocker", "Resolve/withdraw a blocker into proposed evidence; retain its originating task. Never accepts knowledge or closes the action. Same-key retries replay; stale/cross-project references fail.",
     z.strictObject({
