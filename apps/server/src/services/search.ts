@@ -433,12 +433,14 @@ export function retrieveRecordMatches(
       expansion(intent).map(quoteFtsToken).join(" OR "))
       .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(12).all();
   const procedureHits = procedures.filter(hit => ruleMatch(intent, hit.row));
-  // A repeated identifier in report bodies must not crowd its task title
-  // out of the lexical window. Keep all FTS scope predicates and the score cap.
+  // Reserve exact task titles before applying the shortlist limit. Short
+  // partial titles can otherwise outrank a verbose exact task by BM25.
+  // Keep the same scoped FTS predicates and the shared scoring cap.
   const titleHits = temporalRanking && args.projectId && match === "terms" &&
-    (profile.identifiers.length || profile.tokens.length >= 2) && lexical.length >= budget && (!args.type || args.type === "action")
+    lexical.length >= budget && (!args.type || args.type === "action")
     ? ftsQuery(eq(records.type, "action"), "subject : " + buildFtsMatchExpr(profile, "phrase"))
-        .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(8).all()
+        .orderBy(sql`CASE WHEN lower(trim(${records.subject})) = lower(${args.q.trim()}) THEN 0 ELSE 1 END`,
+          sql`bm25(ck_records_fts)`, records.id).limit(8).all()
         .filter(hit => fold(hit.row.subject.trim()) === fold(args.q.trim()) ||
           isExactIdentifierMatch(hit.row, profile, fold(hit.row.subject)))
     : [];

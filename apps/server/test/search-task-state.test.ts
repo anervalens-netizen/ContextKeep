@@ -457,3 +457,21 @@ it("uses prior next steps for discovery without replacing a later task state or 
   }
   expect(businessState(app)).toEqual(before);
 });
+
+it.each(["Foxtrot", "Foxtrot release"])("reserves the exact scoped task title %s before the eight-title cutoff", async q => {
+  const { app, projectId } = await setup("Synthetic workspace");
+  const task = await call(app, "create_task", {
+    projectId, title: q, objective: "Long synthetic objective ".repeat(120), ...identity(),
+  });
+  for (let i = 0; i < 95; i++) {
+    addRecord(app, projectId, {
+      type: "action", subject: q + " " + i, text: q, reviewStatus: "proposed", taskStatus: "open",
+    });
+  }
+  const input = {
+    projectId, q, scope: "working", representation: "cards", localOnly: true, limit: 1, maxResultBytes: 12000,
+  };
+  const page = await call(app, "search_context", input);
+  expect(page.completeness.workingRecords.candidateLimitReached).toBe(true);
+  expect(page.workingRecords).toMatchObject([{ recordId: task.taskId, subject: q }]);
+});

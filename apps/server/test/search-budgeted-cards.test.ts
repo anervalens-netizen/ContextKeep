@@ -716,3 +716,21 @@ describe("V-12 progressive evidence reads", () => {
     ).toBe("proposed");
   });
 });
+
+it("retains the first hit and an exact task title without reordering temporal results under clipping", () => {
+  const rows = ["Dated observation", "Other observation", "Exact task"].map((subject, i) => ({
+    subject, type: i === 2 ? "action" : "fact", recordId: randomUUID(), text: "Synthetic evidence",
+    ...(i === 2 ? { taskState: { effectiveState: "done" } } : {}),
+  }));
+  const counts = { returned: 3, limit: 3, mayHaveMore: true, candidateLimitReached: true };
+  const source = { records: [], workingRecords: rows, completeness: {
+    records: { ...counts, returned: 0 }, workingRecords: counts,
+  } };
+  const full = packSearchCards(source, 12000);
+  const bytes = Buffer.byteLength(JSON.stringify(full), "utf8") - 100;
+  const page = packSearchCards(source, bytes, "Exact task");
+  expect(page.workingRecords.map(r => r.subject)).toEqual(["Dated observation", "Exact task"]);
+  expect(page.budget).toMatchObject({ omittedWorking: 1, omittedRecords: 0 });
+  expect(page.completeness.workingRecords.candidateLimitReached).toBe(true);
+  expect(Buffer.byteLength(JSON.stringify(page), "utf8")).toBeLessThanOrEqual(bytes);
+});
