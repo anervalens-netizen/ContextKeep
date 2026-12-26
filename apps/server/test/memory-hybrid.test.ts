@@ -477,3 +477,33 @@ it("compares observed release times across late imports without using capture ti
   expect(r.workingRecords[1]?.temporal?.newerReference).toBe("observation");
   expect(r.workingRecords).toHaveLength(2);
 });
+
+it("keeps English and Romanian review lookups separate from release checks", async () => {
+  const { deps, projectId, add } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const previous = add({ ...common, subject: "PR #87 pending", text: "release reviews recenzie recenzii revizuire revizuiri" });
+  add({ ...common, subject: "PR #87", text: "released", recordedAt: "2024-06-07T10:00:00Z" });
+  for (const word of ["reviews", "recenzie", "recenzii", "revizuire", "revizuiri"]) {
+    const result = search(deps, { q: "release " + word + " PR #87", projectId, scope: "working" });
+    expect(result.workingRecords[0]?.id, word).toBe(previous);
+    expect(result.workingRecords[0]?.temporal?.newerReference).toBeUndefined();
+  }
+});
+
+it("counts a single dated review only once across lexical and temporal selection", async () => {
+  const { deps, projectId, add, sqlite } = await fixture();
+  const common = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  add({ ...common, subject: "Synthetic PR review report", text: "current river bridge", sourceEventAt: when, volatile: 1 });
+  for (let i = 0; i < 80; i++)
+    add({ ...common, subject: "Travel log " + i, text: "river" });
+  const sql = vi.spyOn(sqlite, "prepare");
+  try {
+    const result = search(deps, { projectId, scope: "working", q: "current river bridge", limit: 3 });
+    expect(result.completeness.workingRecords.candidateLimitReached).toBe(true);
+    // The short query has one report, so only the lexical query is required.
+    // The exact title check has its own ordering and does not count as a focused lookup.
+    const extra = sql.mock.calls.filter(([text]) => text.includes("ck_records_fts MATCH") &&
+      /order by bm25\(ck_records_fts\)/i.test(text));
+    expect(extra).toHaveLength(0);
+  } finally { sql.mockRestore(); }
+});

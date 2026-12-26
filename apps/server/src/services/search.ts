@@ -463,8 +463,8 @@ export function retrieveRecordMatches(
     [...lexical, ...extra].map(candidate => [candidate.row.id, candidate]),
   ).values()]);
   const sample = lexical.slice(0, 24);
-  const crowded = varied && [...temporal, ...sample]
-    .filter(c => reviewReport(c.row.subject)).length >= 2;
+  const crowded = varied && new Set([...temporal, ...sample]
+    .filter(c => reviewReport(c.row.subject)).map(c => c.row.id)).size >= 2;
   const terms = varied && lexical.length >= budget && (crowded || profile.tokens.length >= 6)
     ? focusTerms(profile, sample.map(c => c.row.subject + " " + c.row.text.slice(0, 1024))) : [];
   const focused = terms.length ? ftsQuery(crowded && !args.type ? eq(records.type, "action") : undefined,

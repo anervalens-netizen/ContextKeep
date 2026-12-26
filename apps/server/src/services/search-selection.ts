@@ -2,11 +2,13 @@ import type { SearchProfile, RetrievedRecordMatch } from "./search.js";
 import { compareInstants, validWriteTime } from "./instant.js";
 import { foldMemoryText as fold, reviewOverdue } from "./memory-freshness.js";
 
+const reviewIntent = /\b(?:reviews?|recenzie|recenzii|revizuire|revizuiri)\b/;
+
 // Keep exact, historical and intentional review lookups on their normal path.
 export function conversational(profile: SearchProfile) {
   return !profile.historicalIntent && !profile.identifiers.length &&
     profile.tokens.length >= 3 &&
-    !profile.tokens.some(t => /^(?:review|reviews|recenzie|recenzii|revizuire|revizuiri)$/.test(t));
+    !profile.tokens.some(t => reviewIntent.test(t));
 }
 
 export function reviewReport(subject: string) {
@@ -67,7 +69,7 @@ function singleReference(text: string) {
 export function releaseReference(query: string) {
   const q = fold(query);
   if (!/\b(?:production|prod|productie|lansare|release|deploy(?:ed|ment)?|livrat|instalat|ruleaza|running|live|current|acum|status)\b/.test(q) ||
-      /\b(?:blocked|review|blocat|blocaj|before|why|istoric)\b/.test(q)) return;
+      reviewIntent.test(q) || /\b(?:blocked|blocat|blocaj|before|why|istoric)\b/.test(q)) return;
   return singleReference(q);
 }
 
