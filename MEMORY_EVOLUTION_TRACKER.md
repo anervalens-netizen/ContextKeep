@@ -5,6 +5,14 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## MCP 2.30 related context
+
+[Related context](docs/mcp/recall.md#related-context) extends ME-07 with
+reasoned grouping of indirect working matches and bounded direct-term
+recovery. ME-08 temporal and ME-13 authority checks still apply. The schema
+remains at 19. V-07 stays in progress pending broader representative recall.
+Private evaluation, review and release evidence stays outside this repository.
+
 ## MCP 2.29 scoped retrieval
 
 [Scoped search quality](docs/mcp/recall.md#scoped-search-quality) extends

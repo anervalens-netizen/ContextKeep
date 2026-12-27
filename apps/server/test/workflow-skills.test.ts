@@ -118,7 +118,7 @@ describe("workflow skills over MCP", () => {
         _meta: {
           "io.modelcontextprotocol/serverInfo": {
             name: "ContextKeep",
-            version: "2.29.0",
+            version: "2.30.0",
           },
         },
       });

@@ -147,3 +147,21 @@ it("gives search and project filters explicit accessible names", async () => {
   expect(screen.getByRole("combobox", { name: "Filter by project" })).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Memory scope" })).toBeTruthy();
 });
+
+it("keeps background proposals inspectable and distinguishes a schedule from delivery", async () => {
+  const data = result("release");
+  data.workingRecords.push(Object.assign(record("plan", "Pending notification", "proposed"), {
+    temporal: { contextOnly: "planned_time" },
+  }));
+  apiFetchMock.mockImplementation(async (url: string) => url === "/api/projects" ? [] : data);
+  mount();
+  expect(await screen.findByText(/Working proposals \(1\)/)).toBeTruthy();
+  expect(screen.getByText(/does not confirm delivery/)).toBeTruthy();
+  const summary = screen.getByText("Related context (1)");
+  const panel = summary.closest("details")!;
+  expect(panel.open).toBe(false);
+  fireEvent.click(summary);
+  expect(panel.open).toBe(true);
+  expect(panel.textContent).toContain("Pending notification");
+  expect(panel.textContent).not.toContain("Canonical release record");
+});

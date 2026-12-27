@@ -1,3 +1,4 @@
+import { markContext, separateContext } from "./search-evidence.js";
 import Database from "better-sqlite3";
 import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -211,6 +212,11 @@ function rowSearchText(row: SearchableText): string {
   return `${row.subject} ${row.predicate ?? ""} ${row.text} ${checkpointSearchText(row.valueJson)}`;
 }
 
+export function matchesSearchPhrase(row: SearchableText, profile: SearchProfile) {
+  return profile.rawTokens.length > 0 &&
+    fold(rowSearchText(row)).replace(/[^\p{L}\p{N}]+/gu, " ").trim().includes(profile.rawTokens.join(" "));
+}
+
 // Recheck only the bounded, scoped review candidates. A host repeated in
 // automated reports is not topical evidence. Use the same Porter tokenizer,
 // prefixes and aliases after removing hosts. URL paths remain searchable.
@@ -299,7 +305,8 @@ function searchScore(
   const temporal = searchTemporal(row, nowIso);
   // All lexical signals use the same normalized record and checkpoint text.
   const text = fold(rowSearchText(row));
-  const rowTokens = tokenizeFoldedSearch(text);
+  const normalized = text.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const rowTokens = normalized.split(" ").filter(token => token.length >= MIN_TOKEN_LENGTH);
   const rawRowTokens = new Set(rowTokens);
   const rowConcepts = new Set(rowTokens.map((token) => CONCEPT_ALIASES[token] ?? token));
   const matchedTokens = profile.tokens.filter((token) => rawRowTokens.has(token));
@@ -310,7 +317,7 @@ function searchScore(
   // stem hit into a false semantic claim.
   const ftsOnlyMatch = ftsHit && matchedConcepts.length === 0 && profile.concepts.length > 0;
   const phraseMatch = profile.rawTokens.length > 0 &&
-    text.replace(/[^\p{L}\p{N}]+/gu, " ").trim().includes(profile.rawTokens.join(" "));
+    normalized.includes(profile.rawTokens.join(" "));
   const exactIdentifier = isExactIdentifierMatch(row, profile, text);
   const subjectConcepts = new Set(tokenizeSearch(`${row.subject} ${row.predicate ?? ""}`).map((token) => CONCEPT_ALIASES[token] ?? token));
   let score = matchedConcepts.length * 18 + matchedTokens.length * 4;
@@ -415,6 +422,7 @@ export function retrieveRecordMatches(
     nowIso?: string;
     /** Search opts in; existing synthesis/context callers retain lexical scoring. */
     temporalRanking?: boolean;
+    includeHistorical?: boolean;
   },
 ): RetrievedRecordMatch[] {
   const profile = buildSearchProfile(args.q);
@@ -660,6 +668,11 @@ export function retrieveRecordMatches(
     scored = diversify(scored, hit => hit.phraseMatch ? undefined :
       String(current ? currentTier(hit) : 0), hit => reviewReport(hit.row.subject));
   }
+  if (varied && !args.includeHistorical) {
+    const promote = !current && !crowded && args.limit >= 6 && scored.length > 6 && profile.tokens.length >= 6;
+    markContext(args.q, profile, scored.filter(hit => !hit.phraseMatch && !hit.exactIdentifier),
+      promote ? scored : undefined);
+  }
   if (args.completeness) args.completeness.mayHaveMore = args.completeness.candidateLimitReached || scored.length > args.limit;
   const selected = args.synthesisThreshold
     ? scored.filter((candidate) => isMeaningfulSynthesisMatch(candidate, scored, profileForScoring)).slice(0, args.limit)
@@ -784,7 +797,7 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
   const workingMatches = scope === "canonical"
     ? []
     : q
-      ? retrieveRecordMatches(db, { q, nowIso, temporalRanking: true, projectId: input.projectId, ...recordFilters, basis: "agent_report", statuses: ["proposed"], match, limit, completeness: workingCompleteness, hydrateEvidence: input.hydrateEvidence })
+      ? retrieveRecordMatches(db, { q, nowIso, temporalRanking: true, includeHistorical, projectId: input.projectId, ...recordFilters, basis: "agent_report", statuses: ["proposed"], match, limit, completeness: workingCompleteness, hydrateEvidence: input.hydrateEvidence })
       : [];
   const recordRows = scope === "working"
     ? []
@@ -841,7 +854,7 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
     return { ...record, temporal, ...(taskState ? { taskState } : {}) };
   };
 
-  return {
+  const result: SearchResultDto = {
     ranking: {
       policy: "bounded-temporal-v1",
       ...(q ? { lexicalScoringLimit: scoringLimit(limit) } : {}),
@@ -874,6 +887,8 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
     },
     tookMs: Math.round((performance.now() - startedAt) * 100) / 100,
   };
+  separateContext(result);
+  return result;
 }
 
 function listOnlyRecords(
