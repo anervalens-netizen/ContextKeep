@@ -14,7 +14,7 @@ for (const group of [
   "evening seara serii",
   "permanent permanenta permanente",
   "migration migrate migrated migrare migrarea migrarii mutarea",
-  "retirement retired retrase retras retragerea retrasa dezafectarea",
+  "retirement retired retrase retras retragere retragerea retrasa dezafectarea",
   "production productie productia",
   "calendar calendars calendarele calendarul",
   "inventory inventories inventare inventar inventarul inventarelor",
@@ -33,6 +33,9 @@ for (const group of [
 }
 
 const generic = /^(?:fara|doar|vreau|complet|verifica|pana|atunci|continua|cand|apoi|aici|pot|despre|pentru|dupa|cum|era|este|sunt|toate|care|unde|mai|fost|acum|ultima|starea|status|what|when|where|why|the|this|that|was|were|all|with|from|for|and|current|latest)$/;
+const changes = new Set([
+  "migration", "retirement", "intake", "upload", "download", "export", "import", "installation", "recovery",
+]);
 const concept = (word: string) => forms.get(word) ?? word;
 
 export function languageMatch(profile: SearchProfile, q: string) {
@@ -42,6 +45,7 @@ export function languageMatch(profile: SearchProfile, q: string) {
     !generic.test(t) && (/^\p{L}{3,}$/u.test(t) || acronyms.has(t))));
   const wanted = new Set([...terms].map(concept));
   if (wanted.size < 2) return;
+  const requestedChanges = [...wanted].filter(key => changes.has(key));
   const minimum = Math.max(2, Math.ceil(wanted.size / 4));
 
   return (subject: string, text: string) => {
@@ -68,7 +72,10 @@ export function languageMatch(profile: SearchProfile, q: string) {
     // Two terms alone must both be in the title.
     if (direct.size < minimum || literal.size === direct.size ||
         (direct.size < 3 && titles.size < 2)) return 0;
-    // A project and its environment do not identify the requested change.
+    // Environment and report words cannot stand in for an explicit
+    // production change, even if several incidental terms also match.
+    if (wanted.has("production") && requestedChanges.length &&
+        !requestedChanges.some(key => direct.has(key))) return 0;
     if (direct.size === 2 && direct.has("production") && wanted.size > 2 &&
         ![...direct].some(key => key !== "production" && !literal.has(key))) return 0;
     return direct.size * 10 + Math.min(titles.size, 9);

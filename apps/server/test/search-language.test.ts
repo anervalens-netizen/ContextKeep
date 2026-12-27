@@ -34,6 +34,16 @@ describe("corroborating a translation", () => {
     expect(score(q, "Delta production retirement")).toBeGreaterThan(0);
   });
 
+  it("requires the requested production operation even with extra matching words", () => {
+    const q = "raport retragere producție Delta";
+    expect(score(q, "Delta production raport")).toBe(0);
+    expect(score(q, "Delta production report")).toBe(0);
+    expect(score(q, "Delta production retirement")).toBeGreaterThan(0);
+    const reverse = "Delta weekly production migration report";
+    expect(score(reverse, "Delta raport săptămânal producție")).toBe(0);
+    expect(score(reverse, "Delta raport săptămânal migrare")).toBeGreaterThan(0);
+  });
+
   it("rejects incidental matches in a longer multi-topic question", () => {
     const q = "weekly report route ferry crew cabin harbor fare timetable rail airport station baggage";
     expect(score(q, "Raportul săptămânal", "route")).toBe(0);
