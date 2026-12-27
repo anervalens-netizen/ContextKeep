@@ -2,8 +2,8 @@ import { foldMemoryText, reviewOverdue } from "./memory-freshness.js";
 import { reviewReport } from "./search-selection.js";
 import type { RetrievedRecordMatch, SearchProfile } from "./search.js";
 
-// Closed vocabulary for corroborating direct evidence. These forms never
-// expand an FTS query, a scope, an identifier or a synthesis assertion.
+// Closed vocabulary for corroborating direct evidence. Only the scoped title
+// lookup below may use these forms outside the existing candidates.
 const forms = new Map<string, string>();
 for (const group of [
   "daily zilnic zilnica zilnice",
@@ -37,6 +37,32 @@ const changes = new Set([
   "migration", "retirement", "intake", "upload", "download", "export", "import", "installation", "recovery",
 ]);
 const concept = (word: string) => forms.get(word) ?? word;
+
+// Retrieve compound operation names even when neither word occurs literally.
+// Only dictionary words enter MATCH. Recheck whole words after FTS stemming.
+export function translatedTitle(profile: SearchProfile, q: string) {
+  if (profile.currentIntent || profile.historicalIntent || profile.identifiers.length ||
+      /\d/u.test(q) || profile.tokens.length > 12 ||
+      profile.rawTokens.some(word => /^(?:fara|nu|not|without|except|before)$/.test(word))) return;
+  const keys = new Set(profile.tokens.filter(word => forms.has(word)).map(concept));
+  if (keys.size < 2 || keys.size > 3 || ![...keys].some(key => changes.has(key))) return;
+  const qualifiers = profile.tokens.filter(word => !forms.has(word) &&
+    !/^(?:livrat|delivered|review|dupa|after|stim|avem|about|tell|dovada|decurs|despre|fost|was|were)$/.test(word));
+  const groups = [...keys].map(key => [...forms].filter(([, value]) => value === key)
+    .map(([word]) => '"' + word + '"').join(" OR "));
+  const literal = new Set(profile.tokens);
+  return {
+    expression: "subject : (" + groups.map(group => "(" + group + ")").join(" AND ") + ")",
+    matches(subject: string) {
+      if (subject.length > 512 || /https?:\/\//iu.test(subject)) return false;
+      const words: string[] = foldMemoryText(subject).match(/[\p{L}\p{N}]+/gu) ?? [];
+      const concepts = new Set(words.map(concept));
+      const exact = new Set(words.filter(word => literal.has(word)).map(concept));
+      return qualifiers.every(word => words.includes(word)) &&
+        [...keys].every(key => concepts.has(key)) && [...keys].some(key => !exact.has(key));
+    },
+  };
+}
 
 export function languageMatch(profile: SearchProfile, q: string) {
   if (profile.identifiers.length || /\d/u.test(q) || !profile.tokens.some(t => forms.has(t))) return;

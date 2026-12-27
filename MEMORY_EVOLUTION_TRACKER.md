@@ -5,6 +5,14 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## Translated operation titles within MCP 2.30
+
+ME-07 and ME-17 add a [scoped title lookup](docs/mcp/recall.md#scoped-search-quality)
+for operations missing from lexical candidates. The translated-title
+regressions exercise a saturated window, temporal filtering, qualifier
+matching and project isolation. Representative retrieval and currentness
+remain under evaluation. No interface, provider budget or schema change.
+
 ## Bilingual evidence within MCP 2.30
 
 ME-07, ME-17 and ME-39 add [bounded bilingual ranking](docs/mcp/recall.md#scoped-search-quality)
