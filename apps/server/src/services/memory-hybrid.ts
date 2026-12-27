@@ -1,6 +1,6 @@
 import { readWithDatabaseGeneration } from "../db/cache-generation.js";
 import { measureSearchRead } from "../lib/telemetry.js";
-import { languageMatch } from "./search-language.js";
+import { languageEvidence, languageMatch } from "./search-language.js";
 import { markContext, separateContext } from "./search-evidence.js";
 import { recallIntent, ruleMatch } from "./recall-concepts.js";
 import { recordEvidenceVersions } from "./evidence-versions.js";
@@ -169,10 +169,14 @@ function collect(
         row.taskState,
       ]);
       // Score only the already screened excerpt. Recompute it at each fence.
-      const split = text.indexOf("\n");
-      const languageScore = match && section === "workingRecords" && row.type === "fact" &&
-        !row.temporal?.contextOnly && !reviewReport(row.subject) && split > 0
-        ? match(text.slice(0, split), text.slice(split + 1)) : 0;
+      // The outbound clip may already end mid-word. Ignore its last token
+      // for this hint only, without modifying the screened provider payload.
+      const hint = match && Array.from(text).length === maxChars
+        ? text.replace(/[\p{L}\p{M}\p{N}]+$/u, "") : text;
+      const split = hint.indexOf("\n");
+      const languageScore = match && section === "workingRecords" && languageEvidence(row) &&
+        !row.temporal?.contextOnly && split > 0
+        ? match(hint.slice(0, split), hint.slice(split + 1)) : 0;
       candidates.push({
         languageScore,
         id: row.id,

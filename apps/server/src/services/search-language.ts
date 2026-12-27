@@ -49,10 +49,14 @@ export function languageMatch(profile: SearchProfile, q: string) {
     const titles = new Set<string>();
     const literal = new Set<string>();
     for (const [index, field] of [subject, text].entries()) {
-      const excerpt = foldMemoryText(field.slice(0, 513)).replace(/https?:\/\/\S+/gu, " ");
-      for (const token of excerpt.matchAll(/[\p{L}\p{N}]+/gu)) {
-        const word = token[0];
-        if (token.index + word.length > 512) break;
+      // Check the raw boundary before normalization or link removal can
+      // shorten the string and turn a clipped prefix into a complete term.
+      const raw = field.slice(0, 512);
+      const whole = /^[\p{L}\p{M}\p{N}]/u.test(field.slice(512, 514)) ||
+        /[\uD800-\uDBFF]$/.test(raw)
+        ? raw.replace(/[\p{L}\p{M}\p{N}]+[\uD800-\uDBFF]?$/u, "") : raw;
+      const excerpt = foldMemoryText(whole).replace(/https?:\/\/\S+/gu, " ");
+      for (const word of excerpt.match(/[\p{L}\p{N}]+/gu) ?? []) {
         const key = concept(word);
         if (!wanted.has(key)) continue;
         direct.add(key);
@@ -64,8 +68,16 @@ export function languageMatch(profile: SearchProfile, q: string) {
     // Two terms alone must both be in the title.
     if (direct.size < minimum || literal.size === direct.size ||
         (direct.size < 3 && titles.size < 2)) return 0;
+    // A project and its environment do not identify the requested change.
+    if (direct.size === 2 && direct.has("production") && wanted.size > 2 &&
+        ![...direct].some(key => key !== "production" && !literal.has(key))) return 0;
     return direct.size * 10 + Math.min(titles.size, 9);
   };
+}
+
+// Operational receipts remain searchable in their original order.
+export function languageEvidence(row: { type: string; predicate: string | null; subject: string }) {
+  return row.type === "fact" && row.predicate !== "blocker_resolution" && !reviewReport(row.subject);
 }
 
 /** Keep the first six and all protected hits. Use at most two further
@@ -79,21 +91,22 @@ export function promoteLanguageMatches(
   if (rows.some(hit => foldMemoryText(hit.row.subject.trim()) === exact)) return;
   const ranked = rows.flatMap((hit, index) => {
     const { row, temporal } = hit;
-    if (row.type !== "fact" || hit.exactIdentifier || hit.phraseMatch || temporal.contextOnly ||
+    if (!languageEvidence(row) || hit.exactIdentifier || hit.phraseMatch || temporal.contextOnly ||
         temporal.currentAdjustment < 0 || !["dated", "unknown"].includes(temporal.eligibility) ||
-        reviewOverdue(row, now) || reviewReport(row.subject)) return [];
+        reviewOverdue(row, now)) return [];
     const score = match(row.subject, row.text);
     return score ? [{ hit, score, index }] : [];
   });
   ranked.sort((a, b) => b.score - a.score || a.index - b.index);
-  let slot = 6;
-  for (const { hit } of ranked) {
-    const from = rows.indexOf(hit);
-    if (from < slot) continue;
-    if (rows.slice(slot, from).some(other => other.phraseMatch || other.exactIdentifier ||
-        (profile.currentIntent && Math.sign(other.temporal.currentAdjustment) !==
-          Math.sign(hit.temporal.currentAdjustment)))) continue;
-    rows.splice(slot, 0, ...rows.splice(from, 1));
-    if (++slot === 8) break;
+  for (let slot = 6; slot < Math.min(rows.length, 8); slot++) {
+    for (const { hit } of ranked) {
+      const from = rows.indexOf(hit);
+      if (from < slot) continue;
+      if (rows.slice(slot, from).some(other => other.phraseMatch || other.exactIdentifier ||
+          (profile.currentIntent && Math.sign(other.temporal.currentAdjustment) !==
+            Math.sign(hit.temporal.currentAdjustment)))) continue;
+      rows.splice(slot, 0, ...rows.splice(from, 1));
+      break;
+    }
   }
 }
