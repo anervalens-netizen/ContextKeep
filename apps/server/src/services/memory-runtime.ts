@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { openMemoryLedger } from "./memory-ledger.js";
 import type Database from "better-sqlite3";
 import { ApiError } from "../lib/errors.js";
-import { memoryAiOperations, memoryAiSpend } from "../lib/telemetry.js";
+import { memoryAiOperations, memoryAiSpend, startSearchStage } from "../lib/telemetry.js";
 import { safeText } from "./redaction.js";
 import {
   createMemoryAI,
@@ -200,7 +200,10 @@ export class MemoryRuntime {
     if (!this.enabled(project)) throw fail("disabled");
     if (this.inFlight >= maxInFlight || Date.now() < this.unavailableUntil)
       throw fail("busy");
-    const deadline = AbortSignal.timeout(operation === "search" ? 6000 : 20000);
+    const search = operation === "search";
+    const duration = search ? 15_000 : 20_000;
+    const expiresAt = performance.now() + duration;
+    const deadline = AbortSignal.timeout(duration);
     const signal = AbortSignal.any([
       deadline,
       this.stop.signal,
@@ -215,6 +218,7 @@ export class MemoryRuntime {
         createMemoryAI({
           key: this.settings.key,
           signal,
+          ...(search ? { search: { startTimer: startSearchStage, expiresAt } } : {}),
           reserve: (maximum) => {
             const settle = reserve(maximum);
             dispatched = true;
@@ -223,6 +227,7 @@ export class MemoryRuntime {
         }),
       );
       signal.throwIfAborted();
+      if (search && performance.now() >= expiresAt) throw new MemoryAIError("timeout");
       memoryAiOperations.inc({
         operation,
         outcome: dispatched ? "success" : "local",
@@ -243,7 +248,9 @@ export class MemoryRuntime {
         throw fail("input");
       if (deadline.aborted || error instanceof MemoryAIError)
         this.unavailableUntil = Date.now() + 15_000;
-      throw fail(deadline.aborted ? "timeout" : "unavailable");
+      const timedOut = deadline.aborted ||
+        (search && error instanceof MemoryAIError && error.code === "timeout");
+      throw fail(timedOut ? "timeout" : "unavailable");
     } finally {
       this.inFlight--;
     }

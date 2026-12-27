@@ -318,3 +318,39 @@ describe("ME-39 limits and failure isolation", () => {
     expect(settle).not.toHaveBeenCalled();
   });
 });
+
+it("starts a separate I/O deadline per stage after reservation", async () => {
+  const events: string[] = [];
+  const startTimer = (stage: string) => {
+    events.push(stage);
+    return () => events.push("end " + stage);
+  };
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
+  const searchAI = createMemoryAI({ ...options, search: { expiresAt: performance.now() + 15000, startTimer } });
+  reply(embeddings());
+  reply(decision);
+  await searchAI.embed([input]);
+  await searchAI.decide(input, [question]);
+  expect(timeouts.mock.calls.filter(([ms]) => ms === 6000)).toHaveLength(2);
+  expect(events).toEqual(["embeddings", "decisions"].flatMap(stage => [
+    "reserve", "end reserve", stage, "end " + stage, "settle", "end settle",
+  ]));
+});
+
+it("does not dispatch after a slow reservation or refund uncertain I/O", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const searchAI = createMemoryAI({
+    ...options,
+    search: { expiresAt: 15000, startTimer: () => () => {} },
+    reserve: () => {
+      clock.mockReturnValue(15001);
+      return settle;
+    },
+  });
+  await expect(searchAI.embed([input])).rejects.toMatchObject({ code: "timeout" });
+  expect(request).not.toHaveBeenCalled();
+  expect(settle).toHaveBeenCalledWith(0);
+  request.mockRejectedValueOnce(new Error("lost response"));
+  await expect(ai.embed([input])).rejects.toMatchObject({ code: "transport_error" });
+  expect(settle).toHaveBeenCalledTimes(1);
+});

@@ -106,3 +106,29 @@ export const memoryAiSpend = new client.Counter({
   help: "Settled memory API usage at configured rates, excluding outstanding reservations.",
   registers: [registry],
 });
+
+type SearchStage = "selection" | "revalidation" | "materialization" |
+  "reserve" | "settle" | "embeddings" | "decisions";
+const searchStages = new client.Histogram({
+  name: "ck_memory_search_stage_seconds",
+  help: "Elapsed time per assisted search stage, including failed attempts",
+  labelNames: ["stage"] as const,
+  buckets: [0.005, 0.025, 0.1, 0.25, 0.5, 1, 2, 4, 6, 10, 15],
+  registers: [registry],
+});
+
+export function startSearchStage(stage: SearchStage) {
+  return searchStages.startTimer({ stage });
+}
+
+export function measureSearchRead<T>(
+  stage: "selection" | "revalidation" | "materialization",
+  read: () => T,
+): T {
+  const end = startSearchStage(stage);
+  try {
+    return read();
+  } finally {
+    end();
+  }
+}

@@ -16,7 +16,7 @@ import { sourceBelongsToProject, sourceProjectScope } from "./source-membership.
 import { parseWorkingCheckpoint } from "./checkpoint.js";
 import { foldMemoryText, reviewOverdue } from "./memory-freshness.js";
 import { compareInstants, instantKey } from "./instant.js";
-import { conversational, diversify, focusTerms, referenceRanks, releaseReference, reviewReport } from "./search-selection.js";
+import { conversational, diversify, focusTerms, referenceRanks, releaseReference, reviewMatches, reviewReference, reviewReport } from "./search-selection.js";
 import { searchTemporal } from "./search-time.js";
 import { taskSearchStates } from "./task-search-state.js";
 
@@ -514,6 +514,8 @@ export function retrieveRecordMatches(
   const scopedTerms = temporalRanking && args.projectId && match === "terms" &&
     !args.synthesisThreshold && !profile.identifiers.length && !profile.historicalIntent;
   const working = args.basis === "agent_report" && args.statuses.length === 1 && args.statuses[0] === "proposed";
+  const review = temporalRanking && working && args.projectId && match === "terms" &&
+    !args.synthesisThreshold && !profile.identifiers.length ? reviewReference(args.q) : undefined;
   const ref = scopedTerms && working ? releaseReference(args.q) : undefined;
   const referenceHits = ref
     ? ftsQuery(eq(records.type, "fact"),
@@ -622,6 +624,7 @@ export function retrieveRecordMatches(
     const hidden = hostOnlyReviewIds(profile, scored.map(hit => hit.row));
     scored = scored.filter(hit => hit.phraseMatch || !hidden.has(hit.row.id));
   }
+  const directReviews = review ? reviewMatches(scored, review, nowIso) : undefined;
   const referenceRank = ref ? referenceRanks(scored, ref, nowIso) : undefined;
   const focusedIds = new Set(focused.map(c => c.row.id));
   const priority = (hit: RetrievedRecordMatch) => {
@@ -659,6 +662,7 @@ export function retrieveRecordMatches(
       const referenceOrder = referenceRank
         ? (referenceRank.get(b.row.id) ?? 0) - (referenceRank.get(a.row.id) ?? 0) : 0;
       return recordIdOrder || identifierOrder || historyOrder || (referenceRank && subjectOrder) || referenceOrder || currentOrder || subjectOrder ||
+        (directReviews && Number(directReviews.has(b.row.id)) - Number(directReviews.has(a.row.id))) ||
         (crowded && priority(b) - priority(a)) || b.score - a.score || priority(b) - priority(a) ||
         b.matchedConceptCount - a.matchedConceptCount || eventOrder || a.bm25 - b.bm25 ||
         (current ? 0 : b.row.recordedAt.localeCompare(a.row.recordedAt)) || a.row.id.localeCompare(b.row.id);

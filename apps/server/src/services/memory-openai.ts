@@ -32,6 +32,10 @@ export class MemoryAIError extends Error {
 type Options = {
   key: string;
   signal: AbortSignal;
+  search?: {
+    expiresAt: number;
+    startTimer: (stage: "embeddings" | "decisions" | "reserve" | "settle") => () => void;
+  };
   reserve: (maxMicroUsd: number) => (actualMicroUsd: number) => void;
 };
 type Endpoint = "embeddings" | "decisions" | "responses";
@@ -66,7 +70,7 @@ async function post(
 ): Promise<unknown> {
   const limit = endpoint === "embeddings" ? 1024 * 1024 : 128 * 1024;
   const timeout = AbortSignal.timeout(
-    endpoint === "responses" ? 20_000 : 10_000,
+    endpoint === "responses" ? 20_000 : opts.search ? 6_000 : 10_000,
   );
   const signal = AbortSignal.any([opts.signal, timeout]);
   try {
@@ -247,8 +251,42 @@ export function createMemoryAI(opts: Options): MemoryAI {
         (endpoint === "responses" ? maxOutputTokens * 500 : 0)) /
         1000,
     );
-    const settle = opts.reserve(maximum);
-    const raw = await post(endpoint, body, opts);
+    const checkDeadline = () => {
+      check(!opts.signal.aborted, "cancelled");
+      if (opts.search)
+        check(performance.now() < opts.search.expiresAt, "timeout");
+    };
+    checkDeadline();
+    const endReserve = opts.search?.startTimer("reserve");
+    let settle: ReturnType<Options["reserve"]>;
+    try {
+      settle = opts.reserve(maximum);
+    } finally {
+      endReserve?.();
+    }
+    const reconcile = (amount: number) => {
+      const endSettle = opts.search?.startTimer("settle");
+      try {
+        settle(amount);
+      } finally {
+        endSettle?.();
+      }
+    };
+    // A synchronous durable write can delay delivery of the abort event.
+    // Release only reservations known never to have reached the transport.
+    try {
+      checkDeadline();
+    } catch (error) {
+      reconcile(0);
+      throw error;
+    }
+    const endRequest = endpoint === "responses" ? undefined : opts.search?.startTimer(endpoint);
+    let raw;
+    try {
+      raw = await post(endpoint, body, opts);
+    } finally {
+      endRequest?.();
+    }
     const result = envelope.safeParse(raw);
     check(result.success);
     const returned = result.data.model;
@@ -260,7 +298,7 @@ export function createMemoryAI(opts: Options): MemoryAI {
     const actual = cost(endpoint, result.data.usage);
     check(actual <= maximum, "invalid_usage");
     // A provider can bill a valid receipt even on refusal or incomplete output.
-    settle(actual);
+    reconcile(actual);
     return raw;
   }
 

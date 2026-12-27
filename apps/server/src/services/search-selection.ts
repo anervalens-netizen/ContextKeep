@@ -112,3 +112,30 @@ export function referenceRanks(
   }
   return ranks;
 }
+
+// A question about passing review can also look historical ("a trecut").
+// Match direct review evidence without converting it into a release claim.
+export function reviewReference(query: string) {
+  const q = fold(query);
+  if (!reviewIntent.test(q) || blockerIntent.test(q)) return;
+  return singleReference(q);
+}
+
+export function reviewMatches(matches: RetrievedRecordMatch[], number: string, now: string) {
+  const ids = new Set<string>();
+  for (const { row, temporal } of matches) {
+    if (row.type !== "fact" || reviewOverdue(row, now) ||
+        !["dated", "unknown"].includes(temporal.eligibility)) continue;
+    const time = temporal.rankTime ?? row.recordedAt;
+    if (!validWriteTime(time) || compareInstants(time, now) > 0) continue;
+    const text = fold(row.subject + " " + row.text);
+    if (!reviewIntent.test(text)) continue;
+    // Normalize only explicit pull links. Ambiguous numbers still abstain.
+    const normalized = text.replace(
+      /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)(?=$|[\s#/?.,)])/gu,
+      " PR #$1 ",
+    );
+    if (singleReference(normalized) === number) ids.add(row.id);
+  }
+  return ids;
+}

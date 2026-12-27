@@ -372,6 +372,13 @@ Status: **VERIFIED — Bounded current, historic and authority behavior of the i
 
 ### V-07
 
+Compare identical questions and cutoffs with separate local and assisted
+results. Track primary hits, secondary context, wrong matches, omissions
+and latency by stage. Exercise exact review numbers, neighboring numbers,
+mixed references and sparse authority lists. Test clock expiry, intervening
+edits, a slow reservation and stalled provider I/O independently. Confirm
+that only undispatched work releases its reservation without a receipt.
+
 **ME-07 — Measure candidate recall and saturation**\
 Status: **PARTIAL — bounded recovery exercised; representative recall remains open**
 
