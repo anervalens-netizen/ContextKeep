@@ -5,6 +5,13 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## Bilingual evidence within MCP 2.30
+
+ME-07, ME-17 and ME-39 add [bounded bilingual ranking](docs/mcp/recall.md#scoped-search-quality)
+for working observations in the existing lexical and assisted windows.
+Candidate, provider and authority limits are unchanged. Representative
+recall remains under evaluation. No interface or schema change.
+
 ## Assisted search within MCP 2.30
 
 ME-07 and ME-39 now reuse generation-fenced freshness reads, budget each

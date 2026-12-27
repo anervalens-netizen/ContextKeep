@@ -372,6 +372,13 @@ Status: **VERIFIED — Bounded current, historic and authority behavior of the i
 
 ### V-07
 
+Exercise bilingual working searches with competing direct and incidental
+matches. Check long questions, exact references, URLs, time tiers, project
+boundaries and cutoffs. Verify both similarity and relevance gates for
+a recent translation. Compare local and assisted results separately.
+Report fixed questions, reformulations and independent controls separately,
+including lost placements and unmatched evidence outside the candidate pool.
+
 Compare identical questions and cutoffs with separate local and assisted
 results. Track primary hits, secondary context, wrong matches, omissions
 and latency by stage. Exercise exact review numbers, neighboring numbers,

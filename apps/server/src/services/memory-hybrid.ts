@@ -1,5 +1,6 @@
 import { readWithDatabaseGeneration } from "../db/cache-generation.js";
 import { measureSearchRead } from "../lib/telemetry.js";
+import { languageEvidence, languageMatch } from "./search-language.js";
 import { markContext, separateContext } from "./search-evidence.js";
 import { recallIntent, ruleMatch } from "./recall-concepts.js";
 import { recordEvidenceVersions } from "./evidence-versions.js";
@@ -25,6 +26,7 @@ type Candidate = {
   section: Section;
   text: string;
   lexicalRank: number | null;
+  languageScore: number;
   vector?: number[];
 };
 
@@ -119,6 +121,7 @@ function collect(
   });
   const profile = buildSearchProfile(input.q);
   const candidates: Candidate[] = [];
+  const match = input.includeHistorical ? undefined : languageMatch(profile, input.q);
   const saturated = new Set<Section>();
   const revisions: unknown[] = [];
   let withheld = false;
@@ -165,7 +168,17 @@ function collect(
         row.temporal,
         row.taskState,
       ]);
+      // Score only the already screened excerpt. Recompute it at each fence.
+      // The outbound clip may already end mid-word. Ignore its last token
+      // for this hint only, without modifying the screened provider payload.
+      const hint = match && Array.from(text).length === maxChars
+        ? text.replace(/[\p{L}\p{M}\p{N}]+$/u, "") : text;
+      const split = hint.indexOf("\n");
+      const languageScore = match && section === "workingRecords" && languageEvidence(row) &&
+        !row.temporal?.contextOnly && split > 0
+        ? match(hint.slice(0, split), hint.slice(split + 1)) : 0;
       candidates.push({
+        languageScore,
         id: row.id,
         section,
         text,
@@ -208,11 +221,15 @@ function shortlist(candidates: Candidate[], query: number[]) {
           1 / (60 + i + 1) + (c.lexicalRank ? 1 / (60 + c.lexicalRank) : 0),
       }));
     const rankedBySimilarity = ranked.slice();
+    // One corroborated translation can reach Decisions even in a crowded
+    // window. Both the cosine gate and the final relevance gate still apply.
+    const translated = ranked.filter(c => c.languageScore > 0)
+      .sort((a, b) => b.languageScore - a.languageScore).slice(0, 1);
     const dense = ranked.filter((c) => !c.lexicalRank).slice(0, limit / 2);
     const fused = ranked.sort((a, b) => b.fusion - a.fusion);
     // Give the strongest semantic match a slot even when its lexical rank is low.
     const ordered = [
-      ...new Set([...rankedBySimilarity.slice(0, 1), ...dense, ...fused]),
+      ...new Set([...rankedBySimilarity.slice(0, 1), ...translated, ...dense, ...fused]),
     ];
     // Reserve room for distinct evidence before filling any remaining slots
     // with near-duplicates. Never deduplicate stored records or their revisions.

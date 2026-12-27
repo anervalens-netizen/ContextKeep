@@ -788,3 +788,50 @@ it("finds direct numbered review evidence without giving it release status", asy
   expect(rows.every(r => !r.temporal?.newerReference)).toBe(true);
   expect(find(q + " și PR #84").map(r => r.id)).not.toContain(link);
 });
+
+describe("direct bilingual working evidence", () => {
+  const working = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+
+  it("recovers a translated title without changing the first six or crossing a cutoff", async () => {
+    const { add, deps, projectId, foreign } = await fixture();
+    const q = "Care era raportul zilnic despre portul Delta?";
+    const find = (limit: number) => search(deps, {
+      projectId, q, scope: "working", limit, recordedThrough: "2024-06-07T00:00:00Z",
+    }).workingRecords.map(r => r.id);
+    for (let i = 0; i < 15; i++)
+      add({ ...working, subject: "Portul Delta " + i, text: "Raportul despre feribot" });
+    const direct = { ...working, subject: "Delta daily report", text: "Route closures" };
+    const before = find(6);
+    add({ ...direct, projectId: foreign });
+    add({ ...direct, updatedAt: "2024-06-08T00:00:00Z" });
+    const target = add(direct);
+    expect(find(10).slice(0, 7)).toEqual([...before, target]);
+    expect(find(6)).toEqual(before);
+    expect(search(deps, { q, projectId, scope: "working", match: "phrase" }).workingRecords).toEqual([]);
+  });
+
+  it("gives a qualified recent translation a decision slot while respecting both gates", async () => {
+    const { add, plan, ai, cache } = await fixture();
+    for (let i = 0; i < 16; i++)
+      add({ ...working, subject: "Route " + i, text: "Sailboat port " + i });
+    const target = add({ ...working, subject: "Weekly maintenance report", text: "New timetable" });
+    const search = async (similarity: number, confidence: number) => {
+      vi.mocked(ai.embed).mockImplementationOnce(async texts => texts.map(t =>
+        t.startsWith("Weekly") ? [similarity, Math.sqrt(1 - similarity ** 2)] : [1, 0]));
+      vi.mocked(ai.decide).mockImplementationOnce(async (input, questions) => {
+        const { items } = JSON.parse(input);
+        expect(questions.length).toBeLessThanOrEqual(8);
+        expect(input.includes("Weekly")).toBe(similarity >= 0.35);
+        return Object.fromEntries(questions.map(q => [q.name,
+          items[q.name].startsWith("Weekly") ? confidence : 0.1]));
+      });
+      return (await plan({ scope: "working", q: "Raportul săptămânal pentru port" }))()
+        .workingRecords.map(row => row.id);
+    };
+    cache.put = () => {};
+    expect(await search(0.1, 0.95)).not.toContain(target);
+    expect(await search(0.5, 0.4)).not.toContain(target);
+    expect(await search(0.5, 0.95)).toContain(target);
+    expect(ai.decide).toHaveBeenCalledTimes(3);
+  });
+});
