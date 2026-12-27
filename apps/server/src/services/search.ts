@@ -1,4 +1,4 @@
-import { promoteLanguageMatches } from "./search-language.js";
+import { languageEvidence, promoteLanguageMatches, translatedTitle } from "./search-language.js";
 import { markContext, separateContext } from "./search-evidence.js";
 import Database from "better-sqlite3";
 import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
@@ -681,6 +681,27 @@ export function retrieveRecordMatches(
       args.limit > 6 && scored.length > 6) {
     promoteLanguageMatches(scored, profile, args.q, nowIso);
   }
+  // One supplemental title, after the protected prefix. Never let a
+  // translation affect ordinary lexical scoring or displace a phrase.
+  const title = scopedTerms && working && !args.includeHistorical && args.limit > 6 &&
+    (!args.type || args.type === "fact") ? translatedTitle(profile, args.q) : undefined;
+  if (title && !scored.some(hit => hit.phraseMatch || hit.exactIdentifier ||
+      title.matches(hit.row.subject))) {
+    const alternatives = ftsQuery(eq(records.type, "fact"), title.expression)
+      .orderBy(sql`bm25(ck_records_fts)`, records.id).limit(4).all();
+    if (args.completeness && alternatives.length === 4) args.completeness.candidateLimitReached = true;
+    for (const { row, bm25, supportCount } of alternatives) {
+      if (!languageEvidence(row) || !title.matches(row.subject) ||
+          reviewOverdue(row, nowIso)) continue;
+      const hit = { row, evidence: [],
+        ...searchScore(row, bm25, profile, Number(supportCount), true, nowIso, true, intent) };
+      if (!["dated", "unknown"].includes(hit.temporal.eligibility)) continue;
+      markContext(args.q, profile, [hit]);
+      if (hit.temporal.contextOnly) continue;
+      scored.splice(6, 0, hit);
+      break;
+    }
+  }
   if (args.completeness) args.completeness.mayHaveMore = args.completeness.candidateLimitReached || scored.length > args.limit;
   const selected = args.synthesisThreshold
     ? scored.filter((candidate) => isMeaningfulSynthesisMatch(candidate, scored, profileForScoring)).slice(0, args.limit)
@@ -872,7 +893,7 @@ function searchSnapshot(deps: ServiceDeps, input: SearchInput): SearchResultDto 
           ? ["PR report order is a bounded lead. Verify delivery and later reversals. Undated reports compare capture times only."] : []),
         ...(input.recordedThrough ? ["Inclusive UTC write cutoff. Later edits and live task state excluded. This does not reconstruct past revisions or prove event validity."] : []),
         ...(recovered ? ["matchedProgress locates a reported next step in up to 256 reports. Use taskState for current state."] : []),
-        "Exact record IDs lead. Per bucket, up to 400 lexical, 8 title, 12 rule, 4 focused, 16 reference and 200 temporal FTS hits feed bounded scoring. candidateLimitReached signals possible unseen hits. Card budget.omittedRecords and omittedWorking count only rows dropped for size. Use list_tasks with projectId and q for a known title.",
+        "Exact record IDs lead. Per bucket, up to 400 lexical, 8 task title, 12 rule, 4 focused, 16 reference and 200 temporal FTS hits feed bounded scoring. Project working search also checks up to 4 translated titles for one supplemental hit. candidateLimitReached signals possible unseen hits. Card budget.omittedRecords and omittedWorking count only rows dropped for size. Use list_tasks with projectId and q for a known title.",
         "Historical (including mixed) intent prioritizes matched superseded rows. For current-only queries, eligible dated operational claims precede unknown, invalid/future/expired/review-due, and then superseded claims after exact identifiers. Within a tier lexical score, event/validity time, BM25 and stable identity rank results. For current-only scoring, BM25 is a tie-break only, not a score bonus. Capture recency gives no current bonus.",
         "recordedAt gives capture/import time, sourceEventAt gives event time, effectiveFrom/effectiveTo delimit validity, and reviewedAt gives review time. Missing event time stays null. Temporal eligibility is ranking evidence. Invalid/future events cannot establish currentness. freshness.currentness retains review/conflict warnings. reviewStatus retains authority.",
         "Scope and includeHistorical remain authoritative. Proposed working observations require review. Saturated candidates may omit relevant rows. Narrow project, type or recorded-date filters to recover more.",

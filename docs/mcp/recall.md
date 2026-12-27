@@ -170,8 +170,19 @@ term needs a second matching title concept or at least three distinct matches
 overall. Longer questions require coverage of at least a quarter of the
 selected concepts. This step keeps the first six lexical positions and can
 use positions seven and eight within the current time tier. Numbered questions,
-phrase searches and synthesis do not use this adjustment. It does not expand
-the index query or infer that a proposed report is current or accepted.
+phrase searches and synthesis do not use this adjustment. It does not infer
+that a proposed report is current or accepted.
+
+A project working query with room beyond the first six results can also
+find a translated operation absent from the lexical window. For example,
+“exportul lunar” can retrieve “monthly export”. One scoped FTS lookup
+checks up to four fact titles. Two or three dictionary concepts including
+an operation must occur as whole words in the title, along with any
+specific qualifiers. Only one additional observation can enter the page,
+after the first six hits or at the end of a shorter list. The lookup
+reuses project, task, source, authority and write filters. It skips current,
+historical, numbered, identifier, phrase and synthesis queries. Existing
+provider limits and privacy checks still apply.
 
 For a current release question naming a single PR (for example
 `Is PR #17 in production?`), the working bucket checks up to sixteen
