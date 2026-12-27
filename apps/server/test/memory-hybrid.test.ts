@@ -688,6 +688,12 @@ describe("related context in project proposals", () => {
     expect(flags()).toEqual([]);
     put("1.2.10");
     expect(flags()).toEqual([first]);
+    for (const word of ["plant", "planta", "planet", "programmer", "programator", "comparable"]) {
+      expect(flags("current harbor route " + word + " status"), word).toEqual([first]);
+    }
+    for (const word of ["plans", "planuri", "planificarea", "programului", "programări", "schedule", "compară"]) {
+      expect(flags("current harbor route " + word + " status"), word).toEqual([]);
+    }
     expect(flags("compare current harbor route releases")).toEqual([]);
     expect(flags("current harbor route v1.2.9")).toEqual([]);
     put("1.2.11", { text: "Harbor route rollback" });
@@ -712,6 +718,24 @@ describe("related context in project proposals", () => {
     expect(result.workingRecords.map(r => r.id)).toEqual(expect.arrayContaining([first, reversal]));
     expect(result.workingRecords.some(r => r.temporal?.contextOnly)).toBe(false);
     expect(result.ranking?.notes.join(" ")).not.toContain("newer patch");
+  });
+
+  it("uses a protected phrase as evidence against an earlier patch hint", async () => {
+    const { add, deps, plan, projectId } = await fixture();
+    const patch = (n: number, text: string) => {
+      const recordedAt = "2024-06-0" + n + "T12:00:00Z";
+      return add({ ...checkpoint({}), subject: "Clover v3.1." + n + " release", text,
+        recordedAt, sourceEventAt: recordedAt });
+    };
+    const first = patch(1, "Valley ferry");
+    patch(2, "Valley ferry");
+    const q = "current valley ferry status";
+    const reversal = patch(3, q + " rollback");
+    const input = { projectId, q, scope: "working", limit: 5 } as const;
+    for (const result of [search(deps, input), (await plan(input))()]) {
+      expect(result.workingRecords.map(r => r.id)).toEqual(expect.arrayContaining([first, reversal]));
+      expect(result.workingRecords.some(r => r.temporal?.contextOnly)).toBe(false);
+    }
   });
 
   it("can recover a specific direct pair while retaining the first five", async () => {

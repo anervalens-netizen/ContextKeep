@@ -394,7 +394,7 @@ export async function hybridPlan(
           // invalidates a hint inferred from lexical matches alone.
           for (const row of rows) if (row.temporal) delete row.temporal.contextOnly;
           if (!rows.some(isExact)) markContext(input.q, profile, rows.flatMap(row =>
-            row.temporal && !matchesSearchPhrase(row, profile) ? [{ row, temporal: row.temporal }] : []));
+            row.temporal ? [{ row, temporal: row.temporal, phraseMatch: matchesSearchPhrase(row, profile) }] : []));
         }
         result[section] = ordered.slice(0, page.limit);
         page.returned = result[section].length;

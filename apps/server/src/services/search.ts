@@ -670,8 +670,7 @@ export function retrieveRecordMatches(
   }
   if (varied && !args.includeHistorical) {
     const promote = !current && !crowded && args.limit >= 6 && scored.length > 6 && profile.tokens.length >= 6;
-    markContext(args.q, profile, scored.filter(hit => !hit.phraseMatch && !hit.exactIdentifier),
-      promote ? scored : undefined);
+    markContext(args.q, profile, scored, promote ? scored : undefined);
   }
   if (args.completeness) args.completeness.mayHaveMore = args.completeness.candidateLimitReached || scored.length > args.limit;
   const selected = args.synthesisThreshold

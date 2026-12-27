@@ -7,9 +7,18 @@ import type { RetrievedRecordMatch, SearchProfile } from "./search.js";
 
 type Row = Pick<SearchRecordDto, "id" | "subject" | "text" | "valueJson" |
   "projectId" | "recordedAt"> & { type: string; reviewStatus: string; evidenceBasis: string };
-type Hit = { row: Row; temporal: SearchTemporalDto };
+type Hit = { row: Row; temporal: SearchTemporalDto; phraseMatch?: boolean; exactIdentifier?: boolean };
+// Direct hits stay primary but can still reveal a fork or a reversal.
+const protectedHit = (hit: Hit) => hit.phraseMatch || hit.exactIdentifier;
 type Reason = NonNullable<SearchTemporalDto["contextOnly"]>;
-const secondaryIntent = /\b(?:istoric\w*|anterior\w*|vech\w*|history|previous|older|before|versiun\w*|versions?|compar\w*|plan\w*|program\w*|schedul\w*|todo|next|urmeaza|urmator\w*|dovezi|evidence|artifact\w*|link\w*|urls?|fisier\w*|calea|paths?|files?|logs?|sources?|surs\w*|historical|past|prior|earlier|archive[ds]?|revers\w*|blocaj\w*|blocker\w*|rollback|revert|revenire)\b/;
+// Match whole words. Prefixes like "plan" also occur in unrelated nouns.
+const secondaryIntent = [
+  /\b(?:history|historical|previous|older|before|prior|past|earlier|archive[ds]?|versions?|compare[ds]?|comparing|comparisons?)\b/,
+  /\b(?:plans?|planned|planning|schedules?|scheduled|scheduling|todo|next|evidence|artifacts?|links?|urls?|paths?|files?|logs?|sources?|reversals?|blockers?|rollback|revert(?:ed)?)\b/,
+  /\b(?:istoric(?:ul|ului|a|e)?|anterior(?:i|ul|a|e)?|vech(?:i|e|iul|ile|ea)|versiun(?:e|ea|ii|i|ile|ilor)|compar(?:a|am|atie|atia|atii|area|are|and))\b/,
+  /\b(?:plan(?:ul|ului|uri|urile|urilor)?|planific(?:a|am|are|area|at[aei]?|ari|arile)|program(?:ul|ului|e|ele|elor|are|area|ari|arile|arilor|at[aei]?)?|urmeaza|urmator(?:ul|ii)?|urmatoare(?:a|le)?)\b/,
+  /\b(?:dovezi(?:le|lor)?|link(?:ul|uri|urile|urilor)|fisier(?:ul|ului|e|ele|elor)?|calea|surs(?:a|e|ei|ele|elor)|blocaj(?:ul|ului|e|ele|elor)?|revenire(?:a)?)\b/,
+];
 const words = (s: string) => new Set(fold(s).match(/[\p{L}\p{N}]+/gu));
 const clocks = (s: string) => new Set(Array.from(s.matchAll(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![:\d])/g),
   m => Number(m[1]) * 60 + Number(m[2])));
@@ -33,7 +42,7 @@ function progress(row: Row) {
 function release({ row, temporal }: Hit, text: string) {
   const subject = fold(row.subject);
   const match = /^(.{1,100}?) v(\d{1,6}\.\d{1,6})\.(\d{1,6}) (?:public )?release\b/.exec(subject);
-  if (!match || temporal.contextOnly || temporal.eligibility !== "dated" || !temporal.rankTime ||
+  if (!match || temporal.eligibility !== "dated" || !temporal.rankTime ||
       temporal.currentAdjustment < 0 ||
       /\b(?:alpha|beta|rc\d*|preview|nightly|canary|hotfix|staging|lts|linux|android|ios|windows|macos)\b/.test(subject)) return;
   const uncertain = /\b(?:failed|pending|planned|draft|scheduled|blocked)\b/.test(subject) ||
@@ -45,7 +54,7 @@ function release({ row, temporal }: Hit, text: string) {
 // joins to current task state, or comparisons with other projects.
 export function markContext(q: string, profile: SearchProfile, hits: Hit[], promote?: RetrievedRecordMatch[]) {
   const query = fold(q);
-  if (secondaryIntent.test(query)) return;
+  if (secondaryIntent.some(pattern => pattern.test(query))) return;
   const times = clocks(query);
   const checkDelivery = times.size > 0 && /\b(?:ajuns|sent|delivered|arrived|received|confirmed|confirmat\w*|mers|trimis\w*|primit\w*)\b/.test(query);
   const compareReleases = profile.currentIntent && !/\d+\.\d+/.test(query);
@@ -64,18 +73,18 @@ export function markContext(q: string, profile: SearchProfile, hits: Hit[], prom
     if (!cp && !step) continue;
     const text = directText(row, cp);
     const body = step || promote || (cp?.artifactRefs.length && topic.size >= 2) ? words(text) : undefined;
-    if (promote && body) direct.set(row.id, body);
+    if (promote && body && !protectedHit(hit)) direct.set(row.id, body);
     if (step && body) {
       const tokens = [...topic].filter(w => body.has(w));
       steps.set(row.id, { hit, task: step.task, rev: step.rev, tokens });
       if (typeof step.prev === "string") children.set(step.prev, children.has(step.prev) ? null : row.id);
     }
     if (!cp) continue;
-    if (checkDelivery && cp.nextAction) {
+    if (!protectedHit(hit) && checkDelivery && cp.nextAction) {
       const plan = clocks(cp.nextAction), observed = clocks(text);
       if ([...times].every(t => plan.has(t) && !observed.has(t))) temporal.contextOnly = "planned_time";
     }
-    if (!temporal.contextOnly && body && cp.artifactRefs.length && topic.size >= 2 &&
+    if (!protectedHit(hit) && !temporal.contextOnly && body && cp.artifactRefs.length && topic.size >= 2 &&
         ![...topic, ...profile.concepts].some(t => body.has(t))) {
       const refs = words(cp.artifactRefs.join(" "));
       if ([...topic].filter(t => refs.has(t)).length >= 2) temporal.contextOnly = "artifact_match";
@@ -87,7 +96,7 @@ export function markContext(q: string, profile: SearchProfile, hits: Hit[], prom
   }
   // Keep the latest transition together. A gap, fork or topic change stops the chain.
   for (const { hit, task, rev, tokens } of steps.values()) {
-    if (tokens.length < 2) continue;
+    if (protectedHit(hit) || tokens.length < 2) continue;
     let last = hit;
     for (const offset of [1, 2]) {
       const id = children.get(last.row.id);
@@ -101,10 +110,11 @@ export function markContext(q: string, profile: SearchProfile, hits: Hit[], prom
     }
   }
   for (const { hit, version } of versions) {
+    if (protectedHit(hit) || hit.temporal.contextOnly) continue;
     const series = versions.filter(v => v.hit.row.projectId === hit.row.projectId && v.version.series === version.series);
     if (series.some(v => v.version.uncertain)) continue;
     if (series.some(({ hit: other, version: newer }) =>
-        newer.patch > version.patch && compareInstants(newer.at, version.at) > 0 &&
+        !other.temporal.contextOnly && newer.patch > version.patch && compareInstants(newer.at, version.at) > 0 &&
         compareInstants(other.row.recordedAt, hit.row.recordedAt) > 0)) {
       hit.temporal.contextOnly = "earlier_patch";
     }
