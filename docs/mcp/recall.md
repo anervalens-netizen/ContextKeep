@@ -163,6 +163,16 @@ For conversational questions of six or more tokens, a link host alone is
 insufficient lexical evidence in an automated review. Explicit review,
 phrase and identifier lookups remain available. No history is deleted.
 
+Working term searches also check a closed Romanian and English vocabulary
+against direct titles and excerpts. For example, “raportul săptămânal” can
+match “weekly report” within the existing candidates. A translated or inflected
+term needs a second matching title concept or at least three distinct matches
+overall. Longer questions require coverage of at least a quarter of the
+selected concepts. This step keeps the first six lexical positions and can
+use positions seven and eight within the current time tier. Numbered questions,
+phrase searches and synthesis do not use this adjustment. It does not expand
+the index query or infer that a proposed report is current or accepted.
+
 For a current release question naming a single PR (for example
 `Is PR #17 in production?`), the working bucket checks up to sixteen
 additional scoped FTS hits within the same scoring cap. Direct reports can

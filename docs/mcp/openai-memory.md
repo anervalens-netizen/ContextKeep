@@ -49,6 +49,9 @@ capable tools carry an open-world annotation and can incur a cost on every call.
   When both lists have qualified candidates, each keeps up to four places
   before the other list can borrow unused places. The total stays at eight
   or fewer. Evidence and authority stay separate.
+  For working evidence, one corroborated translation in the screened
+  fragments can enter the shortlist after the strongest semantic hit.
+  It still needs to pass similarity, distinctness and relevance checks.
   Preserve scope, review status, task state, validity and evidence versions.
   Look for ME-39 in ranking notes. Missing candidates beyond this bounded
   window are possible. Semantic search does not cover the entire archive.

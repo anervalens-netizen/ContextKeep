@@ -1,3 +1,4 @@
+import { promoteLanguageMatches } from "./search-language.js";
 import { markContext, separateContext } from "./search-evidence.js";
 import Database from "better-sqlite3";
 import { expansion, recallIntent, ruleMatch, type RecallIntent } from "./recall-concepts.js";
@@ -675,6 +676,10 @@ export function retrieveRecordMatches(
   if (varied && !args.includeHistorical) {
     const promote = !current && !crowded && args.limit >= 6 && scored.length > 6 && profile.tokens.length >= 6;
     markContext(args.q, profile, scored, promote ? scored : undefined);
+  }
+  if (working && temporalRanking && match === "terms" && !args.synthesisThreshold && !args.includeHistorical &&
+      args.limit > 6 && scored.length > 6) {
+    promoteLanguageMatches(scored, profile, args.q, nowIso);
   }
   if (args.completeness) args.completeness.mayHaveMore = args.completeness.candidateLimitReached || scored.length > args.limit;
   const selected = args.synthesisThreshold
