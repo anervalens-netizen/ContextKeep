@@ -57,7 +57,11 @@ export function markContext(q: string, profile: SearchProfile, hits: Hit[], prom
   if (secondaryIntent.some(pattern => pattern.test(query))) return;
   const times = clocks(query);
   const checkDelivery = times.size > 0 && /\b(?:ajuns|sent|delivered|arrived|received|confirmed|confirmat\w*|mers|trimis\w*|primit\w*)\b/.test(query);
-  const compareReleases = profile.currentIntent && !/\d+\.\d+/.test(query);
+  // A present-tense release-status question need not say "latest".
+  // Keep the normal lexical order and all existing historical safeguards.
+  const asksReleaseStatus = /\b(?:care (?:e|este) (?:starea|statusul) (?:publicarii|lansarii|livrarii)|what is the (?:release status|status of the release))\b/.test(query);
+  const compareReleases = (profile.currentIntent || asksReleaseStatus) &&
+    !profile.historicalIntent && !/\d+\.\d+/.test(query);
   const topic = new Set(profile.tokens.filter(t => /^\p{L}{3,}$/u.test(t)));
   const direct = new Map<string, Set<string>>();
   const steps = new Map<string, { hit: Hit; task: string; rev: number; tokens: string[] }>();

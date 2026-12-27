@@ -33,7 +33,7 @@ or execution permissions are enabled.
 ## Client behavior
 
 Refresh tools and inspect `get_capabilities.memoryAI`. Enabled servers expose
-65 tools in MCP 2.29. Other servers expose 64. See [check_memory](recall.md) for opt-in comparisons. Old clients can still search. Use
+65 tools in MCP 2.30. Other servers expose 64. See [check_memory](recall.md) for opt-in comparisons. Old clients can still search. Use
 `search_context` with `projectId`, a short query in `q` and the desired
 `scope`. Set `localOnly: true` to force local retrieval on an upgraded server.
 Global, historical, phrase and identifier lookups stay local. The remote
@@ -46,7 +46,9 @@ capable tools carry an open-world annotation and can incur a cost on every call.
   to eight relevance predicates to GPT-6 Luna Decisions. A minimum cosine
   similarity of 0.35 and a relevance threshold of 0.8 are heuristics.
   Shortlist selection prefers distinct word sets before similar variants.
-  This changes which questions are sent, without deleting evidence.
+  When both lists have qualified candidates, each keeps up to four places
+  before the other list can borrow unused places. The total stays at eight
+  or fewer. Evidence and authority stay separate.
   Preserve scope, review status, task state, validity and evidence versions.
   Look for ME-39 in ranking notes. Missing candidates beyond this bounded
   window are possible. Semantic search does not cover the entire archive.
@@ -99,8 +101,14 @@ without overwriting it, then use the initialization command with the reconciled
 amount. Verify that the remaining allowance is correct before enabling use.
 
 No network request holds a database transaction open. Limit concurrent work to
-four operations. Search has a six-second deadline and analysis has twenty
-seconds. Check `ck_memory_ai_operations_total` and
+four operations. Each search provider call gets up to six seconds after
+reservation. The full assisted attempt has a fifteen-second budget including
+local selection, revalidation and ledger writes. Synchronous work and fresh
+local fallback can extend the observed response time. Analysis retains its
+twenty-second deadline. Inspect `ck_memory_search_stage_seconds` by stage
+for selection, revalidation, materialization, reserve, settle, embeddings
+and decisions. Times include failed attempts and have no content labels.
+Check `ck_memory_ai_operations_total` and
 `ck_memory_ai_estimated_micro_usd_total` on the private metrics route.
 Validate a synthetic scoped search, a protected null action, separate projects
 and local fallback before relying on changed server or client behavior.

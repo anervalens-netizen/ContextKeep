@@ -1,3 +1,5 @@
+import { readWithDatabaseGeneration } from "../db/cache-generation.js";
+import { measureSearchRead } from "../lib/telemetry.js";
 import { markContext, separateContext } from "./search-evidence.js";
 import { recallIntent, ruleMatch } from "./recall-concepts.js";
 import { recordEvidenceVersions } from "./evidence-versions.js";
@@ -194,7 +196,7 @@ function collect(
 function shortlist(candidates: Candidate[], query: number[]) {
   const count = new Set(candidates.map((c) => c.section)).size;
   const limit = decisionSize / count;
-  return sections.flatMap((section) => {
+  const buckets = sections.map((section) => {
     const ranked = candidates
       .filter((c) => c.section === section)
       .map((c) => ({ ...c, similarity: cosine(query, c.vector!) }))
@@ -231,10 +233,16 @@ function shortlist(candidates: Candidate[], query: number[]) {
       else {
         distinct.push(candidate);
         seen.push(terms);
-        if (distinct.length === limit) break;
+        if (distinct.length === decisionSize) break;
       }
     }
-    return [...distinct, ...repeated].slice(0, limit);
+    return [...distinct, ...repeated].slice(0, decisionSize);
+  });
+  // Protect four places per authority when available. Lend only vacancies
+  // after the similarity gate, without changing either bucket's own order.
+  return buckets.flatMap((rows, i) => {
+    const reserved = Math.min(decisionSize / 2, buckets[1 - i]!.length);
+    return rows.slice(0, decisionSize - reserved);
   });
 }
 
@@ -273,7 +281,11 @@ export async function hybridPlan(
   const query = outbound(input.q, sanitize);
   if (!query) return fallback;
 
-  const pool = deps.sqlite.transaction(() => collect(deps, input, sanitize))();
+  // Pin each read independently. The generation fence lets repeated searches
+  // reuse freshness checks without carrying a snapshot across provider I/O.
+  const pool = measureSearchRead("selection", () =>
+    readWithDatabaseGeneration(deps.db, () => collect(deps, input, sanitize)),
+  );
   if (pool?.protectedHit || (pool?.withheld && !pool.candidates.length))
     return () => {
       const result = fallback();
@@ -298,9 +310,9 @@ export async function hybridPlan(
   if (
     outbound(input.q, sanitize) !== query ||
     (selected.length > 0 &&
-      deps.sqlite.transaction(
-        () => collect(deps, input, sanitize)?.signature,
-      )() !== signature)
+      measureSearchRead("revalidation", () =>
+        readWithDatabaseGeneration(deps.db, () => collect(deps, input, sanitize)?.signature),
+      ) !== signature)
   )
     return fallback;
 
@@ -342,7 +354,9 @@ export async function hybridPlan(
     deps.sqlite.transaction(() => {
       // Materialize records and freshness from the live scope, never from model
       // output or pre-await DTOs. Only hydrate evidence for selected additions.
-      const current = collect(deps, input, sanitize, true);
+      const current = measureSearchRead("materialization", () =>
+        collect(deps, input, sanitize, true),
+      );
       if (!current) return fallback();
       const { lexical: result, recent, saturated } = current;
       if (

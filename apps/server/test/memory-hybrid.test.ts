@@ -694,6 +694,10 @@ describe("related context in project proposals", () => {
     for (const word of ["plans", "planuri", "planificarea", "programului", "programări", "schedule", "compară"]) {
       expect(flags("current harbor route " + word + " status"), word).toEqual([]);
     }
+    expect(flags("Care e starea publicării pentru harbor route?")).toEqual([first]);
+    expect(flags("What is the release status of harbor route?")).toEqual([first]);
+    expect(flags("Care era starea publicării pentru harbor route?")).toEqual([]);
+    expect(flags("Care e starea publicării pentru harbor route v1.2.9?")).toEqual([]);
     expect(flags("compare current harbor route releases")).toEqual([]);
     expect(flags("current harbor route v1.2.9")).toEqual([]);
     put("1.2.11", { text: "Harbor route rollback" });
@@ -748,4 +752,39 @@ describe("related context in project proposals", () => {
     expect(after.slice(0, 5).map(r => r.id)).toEqual(before.map(r => r.id));
     expect(after[5]?.id).toBe(target);
   });
+});
+
+it.each([0, 1, 4, 7])("uses vacant decision slots with %i qualifying facts", async (count) => {
+  const { add, ai, plan } = await fixture();
+  for (let i = 0; i < 8; i++) {
+    add({ subject: (i < count ? "fact" : "reject") + i, text: "river" });
+    add({ subject: "note" + i, text: "canal", reviewStatus: "proposed", evidenceBasis: "agent_report" });
+  }
+  vi.mocked(ai.embed).mockImplementationOnce(async texts =>
+    texts.map(text => text.startsWith("reject") ? [0, 1] : [1, 0]));
+  const result = (await plan({ scope: "all", limit: 10 }))();
+  const facts = Math.min(4, count);
+  expect(ai.decide).toHaveBeenCalledTimes(1);
+  const [payload, questions] = vi.mocked(ai.decide).mock.calls[0]!;
+  expect(questions).toHaveLength(8);
+  expect(payload).not.toContain("reject");
+  expect(result.records).toHaveLength(facts);
+  expect(result.workingRecords).toHaveLength(8 - facts);
+  expect(new Set([...result.records, ...result.workingRecords].map(row => row.id)).size).toBe(8);
+});
+
+it("finds direct numbered review evidence without giving it release status", async () => {
+  const { add, deps, projectId } = await fixture();
+  const fact = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const q = "Verifică dacă PR #72 a trecut ambele review-uri după repornire";
+  for (const suffix of ["PR #720", "PR #72 și PR #84", "/pull/72", "PR #72b"]) {
+    add({ ...fact, subject: "review", text: q.replace("PR #72", suffix) });
+  }
+  const link = add({ ...fact, subject: "PR review evidence", text: "https://github.com/example/demo/pull/72#issuecomment-1" });
+  const report = add({ ...fact, subject: "progress", text: "Review for PR #72 concluded" });
+  const find = (term: string) => search(deps, { q: term, projectId, scope: "working", limit: 2 }).workingRecords;
+  const rows = find(q);
+  expect(new Set(rows.map(r => r.id))).toEqual(new Set([link, report]));
+  expect(rows.every(r => !r.temporal?.newerReference)).toBe(true);
+  expect(find(q + " și PR #84").map(r => r.id)).not.toContain(link);
 });

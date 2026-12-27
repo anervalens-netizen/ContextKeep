@@ -5,6 +5,14 @@ Programme: memory, current-state retrieval, source indexing and usage efficiency
 Plan: [PLAN.md](docs/plans/2026-11-16-memory-evolution/PLAN.md)\
 Acceptance cases: [VALIDATION.md](docs/plans/2026-11-16-memory-evolution/VALIDATION.md)
 
+## Assisted search within MCP 2.30
+
+ME-07 and ME-39 now reuse generation-fenced freshness reads, budget each
+provider call separately and share vacant decision slots. Explicit numbered
+review searches prefer direct references within the eligible working tier.
+See [operational metrics](docs/mcp/openai-memory.md). The interface and
+schema are unchanged. Representative recall remains under evaluation.
+
 ## MCP 2.30 related context
 
 [Related context](docs/mcp/recall.md#related-context) extends ME-07 with
