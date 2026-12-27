@@ -388,8 +388,12 @@ export async function hybridPlan(
               row => isExact(row) || row.taskState?.matchedProgress ? undefined : String(temporalTier(row, profile.currentIntent)),
               row => reviewReport(row.subject))
           : rows;
-        if (section === "workingRecords" && conversational(profile) && !input.includeHistorical && !rows.some(isExact)) {
-          markContext(input.q, profile, rows.flatMap(row =>
+        if (section === "workingRecords" && rows.length > lexical.length &&
+            conversational(profile) && !input.includeHistorical) {
+          // The expanded window may contain a fork or a reversal that
+          // invalidates a hint inferred from lexical matches alone.
+          for (const row of rows) if (row.temporal) delete row.temporal.contextOnly;
+          if (!rows.some(isExact)) markContext(input.q, profile, rows.flatMap(row =>
             row.temporal && !matchesSearchPhrase(row, profile) ? [{ row, temporal: row.temporal }] : []));
         }
         result[section] = ordered.slice(0, page.limit);

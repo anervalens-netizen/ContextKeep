@@ -694,6 +694,26 @@ describe("related context in project proposals", () => {
     expect(flags()).toEqual([]);
   });
 
+  it("reconsiders patch hints when assisted retrieval finds a reversal", async () => {
+    const { add, deps, plan, projectId } = await fixture();
+    const patch = (n: number, text: string) => {
+      const recordedAt = "2024-06-0" + n + "T12:00:00Z";
+      return add({ ...checkpoint({}), subject: "Orchid v2.4." + n + " release", text,
+        recordedAt, sourceEventAt: recordedAt });
+    };
+    const first = patch(1, "Garden transport");
+    patch(2, "Garden transport");
+    const reversal = patch(3, "Rollback");
+    const input = { projectId, q: "current garden transport status", scope: "working", limit: 5 } as const;
+    const lexical = search(deps, input).workingRecords;
+    expect(lexical.some(r => r.id === reversal)).toBe(false);
+    expect(lexical.find(r => r.id === first)?.temporal?.contextOnly).toBe("earlier_patch");
+    const result = (await plan(input))();
+    expect(result.workingRecords.map(r => r.id)).toEqual(expect.arrayContaining([first, reversal]));
+    expect(result.workingRecords.some(r => r.temporal?.contextOnly)).toBe(false);
+    expect(result.ranking?.notes.join(" ")).not.toContain("newer patch");
+  });
+
   it("can recover a specific direct pair while retaining the first five", async () => {
     const { add, deps, projectId } = await fixture();
     for (let i = 0; i < 10; i++) add({ ...checkpoint({}), subject: "Garden river transport " + i });
