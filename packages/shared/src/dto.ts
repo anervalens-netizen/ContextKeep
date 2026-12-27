@@ -155,6 +155,7 @@ export const SearchTemporalDto = z.object({
   currentAdjustment: z.number(),
   /** A later comparable report was found in the scoped window. No delivery claim. */
   newerReference: z.enum(["observation", "report"]).optional(),
+  contextOnly: z.enum(["planned_time", "artifact_match", "earlier_progress", "earlier_patch"]).optional(),
 });
 export type SearchTemporalDto = z.infer<typeof SearchTemporalDto>;
 export const SearchRankingDto = z.object({

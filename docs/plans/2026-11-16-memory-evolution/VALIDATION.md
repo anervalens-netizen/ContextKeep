@@ -500,6 +500,13 @@ partial passages, three topical leads and two wrong-endpoint passages.
 The manual audit leaves the frozen labels and reported comparisons intact.
 V-07 remains partial.
 
+**MCP 2.30 source checks.** Compare primary and contextual rows separately,
+including retained access to all four kinds of indirect proposals. Check
+project boundaries, retrospective cutoffs, forks, patch reversals, explicit
+artifact and plan questions, reranking and direct-term recovery. Count
+known errors in both the full page and primary group. Track displaced
+evidence and latency on the same inputs. Broader V-07 coverage stays open.
+
 **MCP 2.29 source checks.** V-07 includes saturated automated review
 traffic, release reports across time and authority boundaries, and a
 precise cutoff applied before candidate clipping and remote selection.

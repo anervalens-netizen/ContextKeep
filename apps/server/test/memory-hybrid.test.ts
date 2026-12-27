@@ -611,3 +611,141 @@ it("does not mistake routine status words in a checkpoint for a topical match", 
     expect(result.workingRecords.map(r => r.id)).toEqual([target, task]);
   }
 });
+
+describe("related context in project proposals", () => {
+  const fact = { reviewStatus: "proposed", evidenceBasis: "agent_report" } as const;
+  const checkpoint = (fields: object) => ({
+    ...fact, valueJson: JSON.stringify({ kind: "working_checkpoint", projectLevelIntent: "project_note", ...fields }),
+  });
+
+  it("distinguishes requested times in a plan from an observation", async () => {
+    const { add, deps, projectId } = await fixture();
+    const planned = add(checkpoint({ nextAction: "Send ferry notices at 08:15 and 15:10" }));
+    const actual = add(checkpoint({ outcome: "Ferry notices received at 8:15", nextAction: "Check at 08:15 and 15:10" }));
+    const find = (q: string, includeHistorical = false) => search(deps, {
+      projectId, q, scope: "working", includeHistorical,
+    }).workingRecords;
+    const rows = find("Were both ferry notices delivered at 8:15 and 15:10?");
+    expect(rows.map(r => [r.id, r.temporal?.contextOnly])).toEqual([[actual, undefined], [planned, "planned_time"]]);
+    for (const q of ["Programul pentru ferry notices la 8:15", "Ferry notices delivered at 08:17",
+      "Were ferry notices scheduled or delivered at 08:15?"]) {
+      expect(find(q).find(r => r.id === planned)?.temporal?.contextOnly).toBeUndefined();
+    }
+    expect(find("Ferry notices delivered at 8:15", true).some(r => r.temporal?.contextOnly)).toBe(false);
+  });
+
+  it("separates artifact matches after both lexical and assisted ranking", async () => {
+    const { add, deps, projectId, plan, ai } = await fixture();
+    const artifactRefs = ["exports/meadow-orchid.txt"];
+    const indirect = add(checkpoint({ artifactRefs }));
+    const direct = add(checkpoint({ artifactRefs, summary: "Orchid policy" }));
+    const input = { projectId, scope: "working", q: "Explain meadow versus orchid responsibilities" } as const;
+    for (const result of [search(deps, input), (await plan(input))()]) {
+      expect(result.workingRecords.map(r => [r.id, r.temporal?.contextOnly]))
+        .toEqual([[direct, undefined], [indirect, "artifact_match"]]);
+      expect(result.ranking?.notes.join(" ")).toContain("Artifact");
+    }
+    expect(ai.decide).toHaveBeenCalledOnce();
+    for (const q of ["meadow orchid file paths", "istoricul meadow orchid", "fișiere meadow orchid"]) {
+      const row = search(deps, { ...input, q }).workingRecords.find(r => r.id === indirect);
+      expect(row).toBeDefined();
+      expect(row?.temporal?.contextOnly).toBeUndefined();
+    }
+  });
+
+  it("requires a consecutive linked chain and keeps the last transition", async () => {
+    const { add, deps, projectId } = await fixture();
+    const taskId = randomUUID();
+    const step = (revision: number, previousRecordId: string | null) => add({
+      ...fact, subject: "task-progress", text: "River bridge safety",
+      recordedAt: `2024-06-0${revision + 4}T12:00:00Z`,
+      valueJson: JSON.stringify({ kind: "task_progress", taskId, revision, previousRecordId }),
+    });
+    const flags = () => search(deps, { projectId, q: "check river crossing bridge", scope: "working" })
+      .workingRecords.filter(r => r.temporal?.contextOnly === "earlier_progress").map(r => r.id);
+    const first = step(1, null), second = step(2, first);
+    expect(flags()).toEqual([]);
+    step(3, second);
+    expect(flags()).toEqual([first]);
+    step(3, second);
+    expect(flags()).toEqual([]);
+  });
+
+  it("checks patch series, reversals, project scope and both clocks", async () => {
+    const { add, deps, projectId, foreign } = await fixture();
+    const put = (version: string, fields: Partial<typeof records.$inferInsert> = {}) => add({
+      ...checkpoint({}), subject: "Ferry v" + version + " release verified", text: "Harbor route state",
+      sourceEventAt: "2024-06-06T09:00:00Z", recordedAt: "2024-06-06T10:00:00Z", ...fields,
+    });
+    const first = put("1.2.9", { recordedAt: when, sourceEventAt: when });
+    const flags = (q = "current harbor route status") => search(deps, { projectId, scope: "working", q, limit: 15 })
+      .workingRecords.filter(r => r.temporal?.contextOnly).map(r => r.id);
+    put("1.2.10", { projectId: foreign });
+    put("1.3.0");
+    put("1.2.12", { sourceEventAt: when });
+    put("1.2.13", { recordedAt: when });
+    put("1.2.14-beta");
+    expect(flags()).toEqual([]);
+    put("1.2.10");
+    expect(flags()).toEqual([first]);
+    for (const word of ["plant", "planta", "planet", "programmer", "programator", "comparable"]) {
+      expect(flags("current harbor route " + word + " status"), word).toEqual([first]);
+    }
+    for (const word of ["plans", "planuri", "planificarea", "programului", "programări", "schedule", "compară"]) {
+      expect(flags("current harbor route " + word + " status"), word).toEqual([]);
+    }
+    expect(flags("compare current harbor route releases")).toEqual([]);
+    expect(flags("current harbor route v1.2.9")).toEqual([]);
+    put("1.2.11", { text: "Harbor route rollback" });
+    expect(flags()).toEqual([]);
+  });
+
+  it("reconsiders patch hints when assisted retrieval finds a reversal", async () => {
+    const { add, deps, plan, projectId } = await fixture();
+    const patch = (n: number, text: string) => {
+      const recordedAt = "2024-06-0" + n + "T12:00:00Z";
+      return add({ ...checkpoint({}), subject: "Orchid v2.4." + n + " release", text,
+        recordedAt, sourceEventAt: recordedAt });
+    };
+    const first = patch(1, "Garden transport");
+    patch(2, "Garden transport");
+    const reversal = patch(3, "Rollback");
+    const input = { projectId, q: "current garden transport status", scope: "working", limit: 5 } as const;
+    const lexical = search(deps, input).workingRecords;
+    expect(lexical.some(r => r.id === reversal)).toBe(false);
+    expect(lexical.find(r => r.id === first)?.temporal?.contextOnly).toBe("earlier_patch");
+    const result = (await plan(input))();
+    expect(result.workingRecords.map(r => r.id)).toEqual(expect.arrayContaining([first, reversal]));
+    expect(result.workingRecords.some(r => r.temporal?.contextOnly)).toBe(false);
+    expect(result.ranking?.notes.join(" ")).not.toContain("newer patch");
+  });
+
+  it("uses a protected phrase as evidence against an earlier patch hint", async () => {
+    const { add, deps, plan, projectId } = await fixture();
+    const patch = (n: number, text: string) => {
+      const recordedAt = "2024-06-0" + n + "T12:00:00Z";
+      return add({ ...checkpoint({}), subject: "Clover v3.1." + n + " release", text,
+        recordedAt, sourceEventAt: recordedAt });
+    };
+    const first = patch(1, "Valley ferry");
+    patch(2, "Valley ferry");
+    const q = "current valley ferry status";
+    const reversal = patch(3, q + " rollback");
+    const input = { projectId, q, scope: "working", limit: 5 } as const;
+    for (const result of [search(deps, input), (await plan(input))()]) {
+      expect(result.workingRecords.map(r => r.id)).toEqual(expect.arrayContaining([first, reversal]));
+      expect(result.workingRecords.some(r => r.temporal?.contextOnly)).toBe(false);
+    }
+  });
+
+  it("can recover a specific direct pair while retaining the first five", async () => {
+    const { add, deps, projectId } = await fixture();
+    for (let i = 0; i < 10; i++) add({ ...checkpoint({}), subject: "Garden river transport " + i });
+    const target = add({ ...checkpoint({}), subject: "Tulip", text: "Orchid" });
+    const input = { q: "which garden river transport handles orchid and tulip", projectId, scope: "working" } as const;
+    const before = search(deps, { ...input, limit: 5 }).workingRecords;
+    const after = search(deps, { ...input, limit: 10 }).workingRecords;
+    expect(after.slice(0, 5).map(r => r.id)).toEqual(before.map(r => r.id));
+    expect(after[5]?.id).toBe(target);
+  });
+});

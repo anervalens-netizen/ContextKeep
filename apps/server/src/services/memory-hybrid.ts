@@ -1,3 +1,4 @@
+import { markContext, separateContext } from "./search-evidence.js";
 import { recallIntent, ruleMatch } from "./recall-concepts.js";
 import { recordEvidenceVersions } from "./evidence-versions.js";
 import type { SearchRecordDto } from "@contextkeep/shared";
@@ -7,7 +8,7 @@ import { loadEvidenceFor } from "./mappers.js";
 import { foldMemoryText } from "./memory-freshness.js";
 import { safeText } from "./redaction.js";
 import { conversational, diversify, reviewReport } from "./search-selection.js";
-import { buildSearchProfile, hostOnlyReviewIds, search } from "./search.js";
+import { buildSearchProfile, hostOnlyReviewIds, matchesSearchPhrase, search } from "./search.js";
 
 /** The caller owns a bounded cache per project and embedding model. Never cache queries. */
 export interface VectorCache {
@@ -387,6 +388,14 @@ export async function hybridPlan(
               row => isExact(row) || row.taskState?.matchedProgress ? undefined : String(temporalTier(row, profile.currentIntent)),
               row => reviewReport(row.subject))
           : rows;
+        if (section === "workingRecords" && rows.length > lexical.length &&
+            conversational(profile) && !input.includeHistorical) {
+          // The expanded window may contain a fork or a reversal that
+          // invalidates a hint inferred from lexical matches alone.
+          for (const row of rows) if (row.temporal) delete row.temporal.contextOnly;
+          if (!rows.some(isExact)) markContext(input.q, profile, rows.flatMap(row =>
+            row.temporal ? [{ row, temporal: row.temporal, phraseMatch: matchesSearchPhrase(row, profile) }] : []));
+        }
         result[section] = ordered.slice(0, page.limit);
         page.returned = result[section].length;
         page.candidateLimitReached ||= saturated.has(section);
@@ -395,6 +404,7 @@ export async function hybridPlan(
         for (const row of result[section])
           if (!ids.has(row.id)) added.set(row.id, row);
       }
+      separateContext(result);
       if (added.size && input.hydrateEvidence !== false) {
         const evidence = loadEvidenceFor(deps.db, [...added.keys()]);
         for (const [id, row] of added) row.evidence = evidence.get(id) ?? [];

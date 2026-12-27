@@ -1,6 +1,6 @@
 # Personal preferences and contextual recall
 
-MCP 2.29 keeps database schema 19. Inspect `get_capabilities` after refreshing
+MCP 2.30 keeps database schema 19. Inspect `get_capabilities` after refreshing
 a connection. Search, preview and resume confer no additional permissions.
 
 ## Task lookup and attention
@@ -119,6 +119,30 @@ example `list_records`. The client calls that original tool directly with
 its normal validation, annotations and permissions. Clients that restrict
 calls to advertised names should keep the full catalogue. The header only
 changes discovery. It grants no access and provides no generic execution tool.
+
+## Related context
+
+MCP 2.30 adds an optional `temporal.contextOnly` signal to project working
+proposals. Read these rows at the end of the selected page as context.
+They still count toward the page limit. Cards retain the reason. The web
+view puts them under **Related context**. If all matches are contextual,
+look for direct evidence or say what remains unconfirmed.
+
+- `planned_time` means the requested times occur in a next step and are
+  absent from the title, report text, summary and outcome. Verify the event
+  date, local time and receipt before claiming delivery.
+- `artifact_match` indicates matching words in attachment references with
+  little direct support. Inspect the artifact before citing it.
+- `earlier_progress` marks an update followed by two consecutive linked
+  updates matching the same topic. Read the current task before acting.
+- `earlier_patch` marks an older dated patch in a product series. Check
+  the installed release and any reversals separately.
+
+These are bounded textual hints. Absence of a flag gives no assurance
+of accuracy or completeness. Explicit phrase searches and historical
+mode retain normal retrieval. For longer neutral questions one direct
+pair of distinctive terms can lift a proposal to sixth place within the
+existing scoring window. No extra records are read.
 
 ## Scoped search quality
 

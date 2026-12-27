@@ -166,6 +166,8 @@ export default function Search(): ReactNode {
   // while the visible draft is still waiting for its URL commit.
   const read = searchReady ? searchQuery.data : undefined;
   const result = read?.data;
+  const proposals = result?.workingRecords.filter(row => !row.temporal?.contextOnly) ?? [];
+  const background = result?.workingRecords.filter(row => row.temporal?.contextOnly) ?? [];
   const fromCache = read ? read.provenance.source !== "network" : false;
   const cachedAt = read?.provenance.fetchedAt ?? null;
   const moreRecords = Boolean(result?.completeness && (
@@ -319,16 +321,38 @@ export default function Search(): ReactNode {
 
           {scope !== "canonical" ? <section>
             <h2 className="text-xs font-semibold uppercase tracking-wide text-ck-muted">
-              Working proposals ({result.workingRecords.length}) — proposed, not canonical truth
+              Working proposals ({proposals.length}) — proposed, not canonical truth
             </h2>
+            {background.some(row => row.temporal?.contextOnly === "planned_time") && (
+              <p className="mt-2 text-sm text-ck-amber">
+                A scheduled time does not confirm delivery. Check the event date, local time and receipt.
+              </p>
+            )}
             <div className="mt-1">
               <VirtualList
-                items={result.workingRecords}
+                items={proposals}
                 estimateRowHeight={150}
                 emptyText="No matching working proposals."
                 renderRow={(record) => <div className="border-b border-ck-line last:border-b-0"><RecordCard record={record} /></div>}
               />
             </div>
+            {background.length > 0 && (
+              <details className="mt-3 rounded-xl border border-ck-line px-3 py-2">
+                <summary className="cursor-pointer text-sm text-ck-teal">Related context ({background.length})</summary>
+                <p className="my-2 text-xs text-ck-muted">These proposals may help explain the history. Verify them before relying on them.</p>
+                {background.map(row => (
+                  <div key={row.id} className="border-t border-ck-line pt-2">
+                    <p className="text-xs font-medium text-ck-muted">{{
+                      planned_time: "Time mentioned in a planned step",
+                      artifact_match: "Match in artifact references",
+                      earlier_progress: "Earlier task update",
+                      earlier_patch: "A newer patch was reported",
+                    }[row.temporal!.contextOnly!]}</p>
+                    <RecordCard record={row} />
+                  </div>
+                ))}
+              </details>
+            )}
           </section> : null}
 
           {result.sources.length > 0 ? (
