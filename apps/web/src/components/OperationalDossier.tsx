@@ -247,7 +247,7 @@ const stepLabels = {
 
 // Presentation only. Never infer task state or evidence from a report's list.
 function progressList(text: string) {
-  // get_task appends an ellipsis when its summary exceeds the display budget.
+  // Even an ambiguous trailing ellipsis makes a total unsafe.
   if (/(?:…|\.\.\.)$/u.test(text.trimEnd())) return null;
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
@@ -257,8 +257,13 @@ function progressList(text: string) {
   for (const [index, line] of lines.entries()) {
     const match = /^([✓◐○!]|- \[[ xX]\]) (.+)$/u.exec(line);
     if (!match) {
-      // Only a single, unmarked introductory line may precede the list.
-      if (index || !line.trim() || /^\s*(?:[✓◐○!]|-\s*\[)/u.test(line)) return null;
+      // Only a plain title starting with a letter may precede the steps.
+      // Never discard an unfamiliar bullet or enumeration from the total.
+      if (
+        index ||
+        !/^\p{L}.*$/u.test(line) ||
+        /^(?:\p{L}|[ivxlcdm]+)[.)]/iu.test(line)
+      ) return null;
       title = line;
       continue;
     }
@@ -273,11 +278,14 @@ function progressList(text: string) {
 function TaskSummary({ dossier }: { dossier: TaskDossier }) {
   const tr = usePanelText();
   const text = dossier.summary;
-  if (dossier.summaryOmitted || dossier.summaryTruncated) {
+  // Older get_task responses cut at 900 UTF-16 units, even inside a pair.
+  const legacyClip = text?.length === 901 && text.endsWith("…");
+  if (dossier.summaryOmitted || dossier.summaryTruncated || legacyClip) {
+    const preview = legacyClip ? text.replace(/[\uD800-\uDBFF]…$/u, "…") : text;
     return (
       <div>
         <small>{tr("Rezumat incomplet")}</small>
-        {text && <p className="ck-now-summary">{text}</p>}
+        {preview && <p className="ck-now-summary">{preview}</p>}
       </div>
     );
   }

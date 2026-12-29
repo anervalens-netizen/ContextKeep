@@ -456,7 +456,7 @@ export function getTaskView(
   const blockers = getBlockerState(deps, input.projectId, { taskId: input.taskId, limit, offset });
   return {
     task,
-    dossier: taskDossier(deps, input.projectId, input.taskId),
+    dossier: taskDossier(deps, input.projectId, input.taskId, { markSummaryTruncation: true }),
     latestCheckpoint: latestCheckpointFor(
       deps.db,
       input.projectId,

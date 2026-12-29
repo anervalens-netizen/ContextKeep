@@ -105,6 +105,10 @@ try {
               warnings: [],
               stateToken: "synthetic-state-1",
             };
+            if (mode === "hydrated")
+              dossier.summary = "✓ First\n✓ Second".padEnd(900, "a") + "…";
+            if (mode === "stale")
+              dossier.summary = "* [ ] Other task\n✓ First\n✓ Second";
             const project = {
               id: "demo-project",
               name: "Demo project",
@@ -317,6 +321,11 @@ try {
             assert.equal(await list.evaluate((el) => getComputedStyle(el).color), "rgb(245, 245, 245)");
           }
         } else {
+          assert.equal(await app.locator(".ck-progress-heading").count(), 0);
+          if (mode === "hydrated")
+            assert.equal(await app.getByText("Rezumat incomplet", { exact: true }).count(), 1);
+          if (mode === "stale")
+            assert.equal(await app.locator(".ck-now-summary").textContent(), "* [ ] Other task\n✓ First\n✓ Second");
           assert.equal(
             await app.locator(".ck-now-summary").evaluate((el) => getComputedStyle(el).whiteSpace),
             "pre-wrap",

@@ -46,8 +46,10 @@ export interface WorkingValueRow {
   reviewStatus: ReviewStatus;
   evidenceBasis: EvidenceBasis;
 }
-const clip = (text: string, max = 900) =>
-  text.length <= max ? text : `${text.slice(0, max)}…`;
+const previewLimit = 900;
+const clip = (text: string, max = previewLimit) =>
+  // The budget counts UTF-16 units. Do not leave half a surrogate pair at the cut.
+  text.length <= max ? text : `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/u, "")}…`;
 const currentRecords = "r.review_status IN ('accepted','proposed')";
 
 /** These are reports with their original provenance, never accepted task progress. */
@@ -544,7 +546,7 @@ export function taskDossier(
   deps: ServiceDeps,
   projectId: string,
   taskId: string,
-  unresolvedPage: { offset?: number; limit?: number } = {},
+  options: { offset?: number; limit?: number; markSummaryTruncation?: boolean } = {},
 ) {
   const project = requireProject(deps, projectId);
   const continuity = effectiveTaskContinuity(deps, projectId, taskId);
@@ -554,8 +556,8 @@ export function taskDossier(
     deps,
     projectId,
     taskId,
-    unresolvedPage.offset ?? 0,
-    unresolvedPage.limit ?? 20,
+    options.offset ?? 0,
+    options.limit ?? 20,
   );
   const blockers = getBlockerState(deps, projectId, {
     taskId,
@@ -756,6 +758,9 @@ export function taskDossier(
     summarySource,
     nextActionSource,
     summary: summary ? clip(summary) : null,
+    ...(options.markSummaryTruncation && summary && summary.length > previewLimit
+      ? { summaryTruncated: true }
+      : {}),
     nextAction: attention.lifecycleSuppressed ? null : nextAction,
     suppressedNextAction: attention.lifecycleSuppressed ? nextAction : null,
     followUp,

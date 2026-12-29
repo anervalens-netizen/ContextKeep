@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTestApp, type TestApp } from "./helpers.js";
+import { panelBootstrap } from "../src/mcp/panel-bootstrap.js";
 import {
   getTaskProgress,
   taskDossier,
@@ -144,6 +145,33 @@ function terminal(
   };
 }
 describe("operational dossier", () => {
+  it.each([
+    [898, "", "🧪"],
+    [898, " more", "🧪…"],
+    [899, " more", "…"],
+    [900, " more", "…"],
+  ] as const)("keeps the task preview Unicode-safe at offset %i (%#)", async (offset, suffix, end) => {
+    const { t, deps, projectId, taskId } = await setup();
+    const scope = { projectId, taskId };
+    const prefix = "✓ First\n○ Second".padEnd(offset, "a");
+    const summary = prefix + "🧪" + suffix;
+    reportTaskProgress(deps, { ...report(projectId, taskId), summary }, ctx());
+    const mcp = await call(t, "get_task", scope);
+    const http = await t.get(`/api/projects/${projectId}/tasks/${taskId}`);
+    const panel = panelBootstrap(deps, scope).bootstrap.reads.find(
+      (read) => read.tool === "get_task",
+    );
+    expect(http.statusCode).toBe(200);
+    for (const view of [mcp, http.json(), panel?.value]) {
+      expect(view.dossier.summary).toBe(prefix + end);
+      expect(view.dossier.progress.summary).toBe(summary);
+      expect(view.dossier.summaryTruncated).toBe(suffix ? true : undefined);
+    }
+    const resumed = resumeTask(deps, projectId, taskId);
+    expect(resumed.dossier.summary).toBe(summary);
+    expect(resumed.dossier).not.toHaveProperty("summaryTruncated");
+  });
+
   it("records progress on proposed tasks without accepting knowledge; read-only resume starts nothing", async () => {
     const { t, deps, projectId, taskId } = await setup();
     const args = { ...report(projectId, taskId), ...identity() };

@@ -110,6 +110,44 @@ describe("operational UI", () => {
   });
 
   it.each([
+    "* [ ] Other task",
+    "+ [ ] Other task",
+    "☐ Other task",
+    "- Other task",
+    "  • Other task",
+    "1. Other task",
+    "2) Other task",
+    "a) Other task",
+    "IV. Other task",
+    "Plan\u2028☐ Other task",
+  ])("never counts an unrecognized first step as a title (%#)", (first) => {
+    const summary = first + "\n✓ Done\n✓ Done again";
+    const { container } = render(<TaskNow dossier={{ ...dossier, summary }} />);
+    expect(screen.queryByText("2/2")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(container.querySelector(".ck-now-summary")?.textContent).toBe(summary);
+  });
+
+  it.each([
+    ["✓ One\n○ Two".padEnd(900, "a"), ""],
+    ["✓ One\n○ Two".padEnd(899, "a"), "🧪".slice(0, 1)],
+    ["✓ One\n○ Two".padEnd(898, "a") + "🧪", ""],
+  ])("labels older clipped summaries and omits only broken surrogate halves (%#)", (prefix, half) => {
+    const summary = prefix + half + "…";
+    const { container } = render(<TaskNow dossier={{ ...dossier, summary }} />);
+    expect(screen.getByText("Rezumat incomplet")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(container.querySelector(".ck-now-summary")?.textContent).toBe(prefix + "…");
+  });
+
+  it("counts a complete report at the limit with a non-ASCII heading", () => {
+    const summary = "Încercare\n✓ First\n○ Second".padEnd(898, "a") + "🧪";
+    render(<TaskNow dossier={{ ...dossier, summary }} />);
+    expect(screen.getByText("1/2")).toBeTruthy();
+    expect(screen.queryByText("Rezumat incomplet")).toBeNull();
+  });
+
+  it.each([
     "Plain text\n  keeps spacing",
     "Title\n✓ Only step",
     "✓No space\n○ Two\n! Three",
@@ -117,7 +155,6 @@ describe("operational UI", () => {
     "✓ One\n○ Two\n!  ",
     "✓ One\n- [~] Two",
     "✓ One\n○ Two...",
-    "✓ One\n○ Two".padEnd(900, "a") + "…",
   ])("preserves ordinary, mixed or clipped text without counting steps (%#)", (summary) => {
     const { container } = render(<TaskNow dossier={{ ...dossier, summary }} />);
     expect(container.querySelector(".ck-now-summary")?.textContent).toBe(summary);
