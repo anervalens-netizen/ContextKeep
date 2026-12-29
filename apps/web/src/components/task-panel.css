@@ -130,8 +130,63 @@
   margin: 16px 0;
 }
 .ck-now-summary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 16px;
   line-height: 1.55;
+}
+.ck-progress-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.ck-progress-heading > span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ck-progress ul {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+.ck-progress li {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--color-border-primary, #c9ded9);
+}
+.ck-progress-heading strong,
+.ck-step-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ck-step-symbol {
+  font-size: 1.2em;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+.ck-step-state {
+  font-size: 12px;
+  font-weight: 600;
+}
+.ck-progress [data-mark="✓"] .ck-step-symbol {
+  color: var(--color-text-success, color-mix(in srgb, currentColor 45%, #07966a));
+}
+.ck-progress [data-mark="!"] .ck-step-symbol {
+  color: var(--color-text-danger, color-mix(in srgb, currentColor 40%, #d44635));
+}
+@media (max-width: 460px) {
+  .ck-progress li {
+    grid-template-columns: 1.25em minmax(0, 1fr);
+  }
+  .ck-step-state {
+    grid-column: 2;
+  }
 }
 .ck-now-facts {
   display: grid;
@@ -143,9 +198,10 @@
   grid-template-columns: 130px 1fr;
   gap: 14px;
 }
+.ck-task-panel .ck-now small,
 .ck-now-facts dt {
   font-size: 12px;
-  color: var(--color-text-secondary, #52656b);
+  color: var(--color-text-secondary, color-mix(in srgb, currentColor 80%, transparent));
 }
 .ck-now-facts dd {
   margin: 0;

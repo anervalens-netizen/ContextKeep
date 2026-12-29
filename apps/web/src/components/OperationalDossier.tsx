@@ -13,6 +13,8 @@ export interface TaskDossier {
   state: string;
   stateSource: string;
   summary: string | null;
+  summaryOmitted?: boolean;
+  summaryTruncated?: boolean;
   nextAction: string | null;
   followUp?: {
     nextAction: string | null;
@@ -235,6 +237,80 @@ const deliveryLabel = (status: string) =>
     revoked: "anulat",
   })[status] ?? "necunoscut";
 const time = (value: string) => new Date(value).toLocaleString();
+
+const stepLabels = {
+  "✓": "Finalizat",
+  "◐": "În lucru",
+  "○": "De făcut",
+  "!": "Blocat",
+} as const;
+
+// Presentation only. Never infer task state or evidence from a report's list.
+function progressList(text: string) {
+  // get_task appends an ellipsis when its summary exceeds the display budget.
+  if (/(?:…|\.\.\.)$/u.test(text.trimEnd())) return null;
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  if (lines.length < 2) return null;
+  let title: string | undefined;
+  const steps: { mark: keyof typeof stepLabels; text: string }[] = [];
+  for (const [index, line] of lines.entries()) {
+    const match = /^([✓◐○!]|- \[[ xX]\]) (.+)$/u.exec(line);
+    if (!match) {
+      // Only a single, unmarked introductory line may precede the list.
+      if (index || !line.trim() || /^\s*(?:[✓◐○!]|-\s*\[)/u.test(line)) return null;
+      title = line;
+      continue;
+    }
+    const [, marker, body] = match;
+    if (!marker || !body?.trim()) return null;
+    const mark = marker === "- [ ]" ? "○" : marker.startsWith("-") ? "✓" : marker;
+    steps.push({ mark: mark as keyof typeof stepLabels, text: body });
+  }
+  return steps.length >= 2 ? { title, steps } : null;
+}
+
+function TaskSummary({ dossier }: { dossier: TaskDossier }) {
+  const tr = usePanelText();
+  const text = dossier.summary;
+  if (dossier.summaryOmitted || dossier.summaryTruncated) {
+    return (
+      <div>
+        <small>{tr("Rezumat incomplet")}</small>
+        {text && <p className="ck-now-summary">{text}</p>}
+      </div>
+    );
+  }
+  const list = text && progressList(text);
+  if (!list) {
+    return (
+      <p className="ck-now-summary">
+        {text ?? tr("Nu există încă un raport pentru această lucrare.")}
+      </p>
+    );
+  }
+  const completed = list.steps.filter(({ mark }) => mark === "✓").length;
+  return (
+    <div className="ck-progress">
+      <div className="ck-progress-heading">
+        {list.title && <strong>{list.title}</strong>}
+        <span>
+          {tr("Pași finalizați")} <b>{completed}/{list.steps.length}</b>
+        </span>
+      </div>
+      <ul role="list" aria-label={tr("Pași raportați")}>
+        {list.steps.map(({ mark, text }, index) => (
+          <li key={index} data-mark={mark}>
+            <span className="ck-step-symbol" aria-hidden="true">{mark}</span>
+            <span className="ck-step-text">{text}</span>
+            <span className="ck-step-state">{tr(stepLabels[mark])}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TaskNow({ dossier }: { dossier: TaskDossier }) {
   const tr = usePanelText();
   return (
@@ -245,10 +321,7 @@ export function TaskNow({ dossier }: { dossier: TaskDossier }) {
           {tr(stateLabel(dossier.state))}
         </span>
       </div>
-      <p className="ck-now-summary">
-        {dossier.summary ??
-          tr("Nu există încă un raport pentru această lucrare.")}
-      </p>
+      <TaskSummary dossier={dossier} />
       {dossier.needsAttention && (
         <p role="status" className="ck-owner-action">
           {tr(" Necesită atenție ")}

@@ -5,7 +5,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
+import { PanelLocale } from "../src/lib/panel-locale.js";
 import {
   TaskPanel,
   type TaskTransport,
@@ -74,6 +76,72 @@ const transport = (resume: TaskTransport["resume"]): TaskTransport => ({
   resume,
 });
 describe("operational UI", () => {
+  it("shows reported steps without changing provenance or interpreting markup", () => {
+    const summary = "Sample plan\r\n✓ Build\r\n◐ Check preview\r\n○ <b>Notes</b>\r\n! Await fixture\r\n";
+    render(<TaskNow dossier={{ ...dossier, summary }} />);
+    expect(screen.getByText("Sample plan")).toBeTruthy();
+    expect(screen.getByText("1/4")).toBeTruthy();
+    const list = within(screen.getByRole("list", { name: "Pași raportați" }));
+    const steps = list.getAllByRole("listitem");
+    expect(steps).toHaveLength(4);
+    ["Finalizat", "În lucru", "De făcut", "Blocat"].forEach((state, index) => {
+      expect(within(steps[index]!).getByText(state)).toBeTruthy();
+    });
+    expect(list.getByText("<b>Notes</b>")).toBeTruthy();
+    expect(list.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/proposed · agent_report/)).toBeTruthy();
+    expect(screen.getByText(/Starea raportată nu modifică/)).toBeTruthy();
+  });
+
+  it("supports title-free Markdown steps and translates only the UI", () => {
+    const summary = "- [x] În lucru\n- [ ] Preview\n- [X] Done";
+    render(
+      <PanelLocale.Provider value="en">
+        <TaskNow dossier={{ ...dossier, summary }} />
+      </PanelLocale.Provider>,
+    );
+    const list = within(screen.getByRole("list", { name: "Reported steps" }));
+    expect(screen.getByText("Steps completed")).toBeTruthy();
+    expect(screen.getByText("2/3")).toBeTruthy();
+    expect(list.getAllByText("Completed")).toHaveLength(2);
+    expect(list.getByText("To do")).toBeTruthy();
+    expect(list.getByText("În lucru")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it.each([
+    "Plain text\n  keeps spacing",
+    "Title\n✓ Only step",
+    "✓No space\n○ Two\n! Three",
+    "✓ One\n○ Two\nAdditional context",
+    "✓ One\n○ Two\n!  ",
+    "✓ One\n- [~] Two",
+    "✓ One\n○ Two...",
+    "✓ One\n○ Two".padEnd(900, "a") + "…",
+  ])("preserves ordinary, mixed or clipped text without counting steps (%#)", (summary) => {
+    const { container } = render(<TaskNow dossier={{ ...dossier, summary }} />);
+    expect(container.querySelector(".ck-now-summary")?.textContent).toBe(summary);
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText("Pași finalizați")).toBeNull();
+  });
+
+  it.each([{ summaryOmitted: true }, { summaryTruncated: true }])(
+    "respects summary omission metadata (%#)",
+    (metadata) => {
+      const summary = "✓ First\n✓ Second";
+      const { container } = render(<TaskNow dossier={{ ...dossier, summary, ...metadata }} />);
+      expect(container.querySelector(".ck-now-summary")?.textContent).toBe(summary);
+      expect(screen.getByText("Rezumat incomplet")).toBeTruthy();
+      expect(screen.queryByRole("list")).toBeNull();
+    },
+  );
+
+  it("distinguishes an omitted summary from a missing report", () => {
+    render(<TaskNow dossier={{ ...dossier, summary: null, summaryOmitted: true }} />);
+    expect(screen.getByText("Rezumat incomplet")).toBeTruthy();
+    expect(screen.queryByText(/Nu există încă un raport/)).toBeNull();
+  });
+
   it("shows outcome, verification and missing subscription separately; resume is read-only", async () => {
     const resume = vi.fn(async () => ({
       dossier,
