@@ -887,6 +887,50 @@
     "ro": "Ce contează acum",
     "en": "What matters now"
   },
+  "Pași finalizați": {
+    "ro": "Pași finalizați",
+    "en": "Steps completed"
+  },
+  "Steps completed": {
+    "ro": "Pași finalizați",
+    "en": "Steps completed"
+  },
+  "Pași raportați": {
+    "ro": "Pași raportați",
+    "en": "Reported steps"
+  },
+  "Reported steps": {
+    "ro": "Pași raportați",
+    "en": "Reported steps"
+  },
+  "Finalizat": {
+    "ro": "Finalizat",
+    "en": "Completed"
+  },
+  "Completed": {
+    "ro": "Finalizat",
+    "en": "Completed"
+  },
+  "De făcut": {
+    "ro": "De făcut",
+    "en": "To do"
+  },
+  "To do": {
+    "ro": "De făcut",
+    "en": "To do"
+  },
+  "Blocat": {
+    "ro": "Blocat",
+    "en": "Blocked"
+  },
+  "Rezumat incomplet": {
+    "ro": "Rezumat incomplet",
+    "en": "Incomplete summary"
+  },
+  "Incomplete summary": {
+    "ro": "Rezumat incomplet",
+    "en": "Incomplete summary"
+  },
   "Nu există încă un raport pentru această lucrare.": {
     "ro": "Nu există încă un raport pentru această lucrare.",
     "en": "No report yet for this task."

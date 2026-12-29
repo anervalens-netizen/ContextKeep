@@ -30,7 +30,7 @@ review status and evidence basis; accepted task authority does not accept a
 proposed progress report. This change does not alter schema version 19, the
 protocol version, tool count or the installed panel resource.
 
-## Panel v7.4 contract
+## Panel v7.5 contract
 
 MCP 2.20 exposes 62 tools (60 model-visible and two app-only selectors), including native `settings.read` and
 `settings.update`. Preferences live in a separate atomic JSON file in the
@@ -44,11 +44,18 @@ routes; it does not use the SDK1 registration helper. The fallback panel editor
 uses the same tools and offers explicit preference readback. It is not evidence
 that a host implements native settings.
 
-The opener points to `ui://contextkeep/tasks/v7.4.html` and includes a bounded,
+The opener points to `ui://contextkeep/tasks/v7.5.html` and includes a bounded,
 timestamped first-screen projection. Matching fresh reads consume that
 projection once. Missing or expired preferences are read before data loading.
 Task selection belongs to each panel; saving preferences does not select a
-task in another conversation.
+task in another conversation. The v7.4 resource URI remains readable.
+
+In “What matters now”, an optional single-line title followed by at least
+two steps renders as a read-only list with a completion count. Start each
+step with `✓ ` (completed), `◐ ` (in progress), `○ ` (to do), or `! ` (blocked).
+Markdown `- [x] ` and `- [ ] ` also work. Mixed prose and incomplete summaries
+keep their original line breaks without a count. Rendering preserves the
+reported text, review status and task state.
 
 Task navigation filters run before pagination and use the dossier's effective
 state and attention rules. Project-wide attention stays visible when a search

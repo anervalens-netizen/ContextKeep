@@ -83,7 +83,9 @@ try {
               taskRevision: 1,
               state: "in_progress",
               stateSource: "reported_progress",
-              summary: "Synthetic verification is ready",
+              summary: ["global", "english"].includes(mode)
+                ? "Synthetic plan\n✓ Build sample\n◐ Check preview on a narrow screen\n○ Finish notes\n! Await fixture"
+                : "Synthetic verification is ready\nSecond line",
               nextAction: "Inspect the existing synthetic artifact",
               ownerAction: null,
               progress: null,
@@ -103,6 +105,10 @@ try {
               warnings: [],
               stateToken: "synthetic-state-1",
             };
+            if (mode === "hydrated")
+              dossier.summary = "✓ First\n✓ Second".padEnd(900, "a") + "…";
+            if (mode === "stale")
+              dossier.summary = "* [ ] Other task\n✓ First\n✓ Second";
             const project = {
               id: "demo-project",
               name: "Demo project",
@@ -180,7 +186,19 @@ try {
                 protocolVersion: message.params.protocolVersion,
                 hostInfo: { name: "Synthetic UI host", version: "1.0.0" },
                 hostCapabilities: { serverTools: {} },
-                hostContext: { theme: "light", displayMode: mode.startsWith("fullscreen") ? "inline" : "fullscreen", ...(mode.startsWith("fullscreen") ? {availableDisplayModes:["inline","fullscreen"]}: {}) },
+                hostContext: {
+                  theme: mode === "english" ? "dark" : "light",
+                  ...(mode === "english" && {
+                    styles: { variables: {
+                      "--color-text-primary": "#f5f5f5",
+                      "--color-background-primary": "#171717",
+                      "--color-background-secondary": "#252525",
+                      "--color-border-primary": "#484848",
+                    } },
+                  }),
+                  displayMode: mode.startsWith("fullscreen") ? "inline" : "fullscreen",
+                  ...(mode.startsWith("fullscreen") ? {availableDisplayModes:["inline","fullscreen"]}: {}),
+                },
               },
             });
           } else if (
@@ -292,6 +310,27 @@ try {
         await app
           .getByRole("heading", { name: mode==="english"?"What matters now":"Ce contează acum", exact: true })
           .waitFor();
+        if (["global", "english"].includes(mode)) {
+          const list = app.getByRole("list", {
+            name: mode === "english" ? "Reported steps" : "Pași raportați",
+          });
+          assert.equal(await list.getByRole("listitem").count(), 4);
+          assert.equal(await list.getByRole("checkbox").count(), 0);
+          assert.equal(await app.locator(".ck-progress-heading b").textContent(), "1/4");
+          if (mode === "english") {
+            assert.equal(await list.evaluate((el) => getComputedStyle(el).color), "rgb(245, 245, 245)");
+          }
+        } else {
+          assert.equal(await app.locator(".ck-progress-heading").count(), 0);
+          if (mode === "hydrated")
+            assert.equal(await app.getByText("Rezumat incomplet", { exact: true }).count(), 1);
+          if (mode === "stale")
+            assert.equal(await app.locator(".ck-now-summary").textContent(), "* [ ] Other task\n✓ First\n✓ Second");
+          assert.equal(
+            await app.locator(".ck-now-summary").evaluate((el) => getComputedStyle(el).whiteSpace),
+            "pre-wrap",
+          );
+        }
         await app
           .getByRole("button", { name: mode==="english"?"Resume work":"Reia lucrarea", exact: true })
           .click();

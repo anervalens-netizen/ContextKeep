@@ -13,6 +13,8 @@ export interface TaskDossier {
   state: string;
   stateSource: string;
   summary: string | null;
+  summaryOmitted?: boolean;
+  summaryTruncated?: boolean;
   nextAction: string | null;
   followUp?: {
     nextAction: string | null;
@@ -235,6 +237,88 @@ const deliveryLabel = (status: string) =>
     revoked: "anulat",
   })[status] ?? "necunoscut";
 const time = (value: string) => new Date(value).toLocaleString();
+
+const stepLabels = {
+  "✓": "Finalizat",
+  "◐": "În lucru",
+  "○": "De făcut",
+  "!": "Blocat",
+} as const;
+
+// Presentation only. Never infer task state or evidence from a report's list.
+function progressList(text: string) {
+  // Even an ambiguous trailing ellipsis makes a total unsafe.
+  if (/(?:…|\.\.\.)$/u.test(text.trimEnd())) return null;
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  if (lines.length < 2) return null;
+  let title: string | undefined;
+  const steps: { mark: keyof typeof stepLabels; text: string }[] = [];
+  for (const [index, line] of lines.entries()) {
+    const match = /^([✓◐○!]|- \[[ xX]\]) (.+)$/u.exec(line);
+    if (!match) {
+      // Only a plain title starting with a letter may precede the steps.
+      // Never discard an unfamiliar bullet or enumeration from the total.
+      if (
+        index ||
+        !/^\p{L}.*$/u.test(line) ||
+        /^(?:\p{L}|[ivxlcdm]+)[.)]/iu.test(line)
+      ) return null;
+      title = line;
+      continue;
+    }
+    const [, marker, body] = match;
+    if (!marker || !body?.trim()) return null;
+    const mark = marker === "- [ ]" ? "○" : marker.startsWith("-") ? "✓" : marker;
+    steps.push({ mark: mark as keyof typeof stepLabels, text: body });
+  }
+  return steps.length >= 2 ? { title, steps } : null;
+}
+
+function TaskSummary({ dossier }: { dossier: TaskDossier }) {
+  const tr = usePanelText();
+  const text = dossier.summary;
+  // Older get_task responses cut at 900 UTF-16 units, even inside a pair.
+  const legacyClip = text?.length === 901 && text.endsWith("…");
+  if (dossier.summaryOmitted || dossier.summaryTruncated || legacyClip) {
+    const preview = legacyClip ? text.replace(/[\uD800-\uDBFF]…$/u, "…") : text;
+    return (
+      <div>
+        <small>{tr("Rezumat incomplet")}</small>
+        {preview && <p className="ck-now-summary">{preview}</p>}
+      </div>
+    );
+  }
+  const list = text && progressList(text);
+  if (!list) {
+    return (
+      <p className="ck-now-summary">
+        {text ?? tr("Nu există încă un raport pentru această lucrare.")}
+      </p>
+    );
+  }
+  const completed = list.steps.filter(({ mark }) => mark === "✓").length;
+  return (
+    <div className="ck-progress">
+      <div className="ck-progress-heading">
+        {list.title && <strong>{list.title}</strong>}
+        <span>
+          {tr("Pași finalizați")} <b>{completed}/{list.steps.length}</b>
+        </span>
+      </div>
+      <ul role="list" aria-label={tr("Pași raportați")}>
+        {list.steps.map(({ mark, text }, index) => (
+          <li key={index} data-mark={mark}>
+            <span className="ck-step-symbol" aria-hidden="true">{mark}</span>
+            <span className="ck-step-text">{text}</span>
+            <span className="ck-step-state">{tr(stepLabels[mark])}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TaskNow({ dossier }: { dossier: TaskDossier }) {
   const tr = usePanelText();
   return (
@@ -245,10 +329,7 @@ export function TaskNow({ dossier }: { dossier: TaskDossier }) {
           {tr(stateLabel(dossier.state))}
         </span>
       </div>
-      <p className="ck-now-summary">
-        {dossier.summary ??
-          tr("Nu există încă un raport pentru această lucrare.")}
-      </p>
+      <TaskSummary dossier={dossier} />
       {dossier.needsAttention && (
         <p role="status" className="ck-owner-action">
           {tr(" Necesită atenție ")}
